@@ -37,6 +37,8 @@ import { servicesApi, servicesError, ServicesError } from './api';
 import {
   SERVICES_AUTO_LOAD_CAP,
   SERVICES_BATCH_SIZE,
+  SERVICE_VERSIONS_PAGE_SIZE,
+  collectPaginatedItems,
   formatServiceMeta,
   formatServicesTotal,
   mergeServicePages,
@@ -392,7 +394,28 @@ function ServicesWorkspace({
     transition('detail');
     setDetail(undefined);
     setName(title);
-    void run(signal => servicesApi.detail(office, id, 1, signal), setDetail);
+    void run(async signal => {
+      const collected = await collectPaginatedItems({
+        fetchPage: (page, activeSignal) =>
+          servicesApi.detail(office, id, page, activeSignal),
+        getItems: page => page.versions,
+        getTotal: page => page.history_total,
+        getKey: v => `${v.id}:${v.number}`,
+        pageSize: SERVICE_VERSIONS_PAGE_SIZE,
+        maxItems: SERVICES_AUTO_LOAD_CAP,
+        signal,
+        isFatalError: cause => {
+          const failure = servicesError(cause);
+          return failure.status === 401 || failure.status === 403;
+        },
+      });
+      return {
+        ...collected.firstPage,
+        versions: collected.items,
+        history_page: 1,
+        history_total: collected.total,
+      };
+    }, setDetail);
   }
 
   function back() {
@@ -667,16 +690,6 @@ function ServicesWorkspace({
                         permissions={context.permissions}
                         quote={quote}
                         onClearQuote={() => setQuote(undefined)}
-                        onHistory={p =>
-                          void run(
-                            signal =>
-                              servicesApi.detail(office, detail.id, p, signal),
-                            result => {
-                              setDetail(result);
-                              setQuote(undefined);
-                            },
-                          )
-                        }
                         onQuote={(quantity, adjustment) =>
                           void run(
                             signal =>
