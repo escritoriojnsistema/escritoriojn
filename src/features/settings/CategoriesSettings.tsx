@@ -212,7 +212,7 @@ function CategoriesWorkspace({ office, onDenied, onPendingChange, onHeaderAction
               </details>}
             </div>
             {data.can_manage&&<div className="categories-actions">
-              {activeGeneral&&<button type="button" className="operation-icon-button" aria-label={`Formulário e anexos de ${group.name}`} title="Formulário e anexos" onClick={()=>openIntake(activeGeneral)}><ClipboardList size={18} aria-hidden="true" /></button>}
+              {activeGeneral&&<button type="button" className="team-text-button" aria-label={`Formulário e anexos de ${group.name}`} title="Campos, modelos e anexos" onClick={()=>openIntake(activeGeneral)}><ClipboardList size={18} aria-hidden="true" /><span>Campos e modelos</span></button>}
               <button type="button" className="operation-icon-button" aria-label={`Editar ${group.name}`} title="Editar categoria" onClick={()=>choose({kind:'rename',item:firstEditable})}><Pencil size={18} aria-hidden="true" /></button>
               {activeGeneral&&<button type="button" className="operation-icon-button" aria-label={`Excluir ${group.name}`} title="Excluir categoria" onClick={()=>choose({kind:'delete',item:activeGeneral})}><Trash2 size={18} aria-hidden="true" /></button>}
             </div>}

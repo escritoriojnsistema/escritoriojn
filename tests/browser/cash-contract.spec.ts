@@ -6,10 +6,10 @@ const office='11111111-1111-4111-8111-111111111111',user='22222222-2222-4222-822
 const config:CashConfiguration={units:[{id:unit,name:'Unidade Fictícia',active:true,version:1}],accounts:[{id:account,unit_id:unit,name:'Espécie Fictícia',type:'cash',active:true,version:1},{id:bank,unit_id:unit,name:'Destino Digital Fictício',type:'digital',active:true,version:1}],payment_methods:[{id:'66666666-6666-4666-8666-666666666666',unit_id:unit,name:'PIX Fictício',type:'pix',destination_account_id:bank,active:true,version:1}],units_total:1,accounts_total:2,payment_methods_total:1,page:1,page_size:50,unit_id:null};
 const empty:CashDashboard={sessions:[],total:0,page:1,page_size:3,scope:'own',can_open:true,can_manage:true,can_read_all:true};
 const session:CashSession={id:'77777777-7777-4777-8777-777777777777',unit_id:unit,unit_name:'Unidade Fictícia',cash_account_id:account,account_name:'Espécie Fictícia',operator_name:'Pessoa Fictícia',is_self:true,status:'open',opened_at:'2026-10-22T14:00:00Z',opening_cents:10000,numerario_cents:10000,received_cents:0};
-async function setup(page:Page,role='owner',dashboard=empty){
+async function setup(page:Page,role='owner',dashboard=empty,extraPermissions:string[]=[]){
  const token=`e30.${Buffer.from(JSON.stringify({sub:user,exp:Math.floor(Date.now()/1000)+3600,role:'authenticated',session_id:office})).toString('base64url')}.fixture`;
  await page.addInitScript(({token,user})=>localStorage.setItem('sb-team-ui-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',token_type:'bearer',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:user,aud:'authenticated',email:'fixture@example.test',app_metadata:{},user_metadata:{}}})),{token,user});
- await page.route('https://team-ui.supabase.co/**',r=>r.fulfill({json:{id:user,aud:'authenticated'}}));await page.route('**/api/auth/context',r=>r.fulfill({json:{data:{user:{id:user},contexts:[{office_id:office,user_id:user,office_name:'Escritório Fictício',display_name:'Pessoa Fictícia',role_code:role,permissions:['foundation.access','users.manage','cash.read','cash.open',...(role==='owner'?['cash.manage','cash.read_all']:[])]}]}}}));
+ await page.route('https://team-ui.supabase.co/**',r=>r.fulfill({json:{id:user,aud:'authenticated'}}));await page.route('**/api/auth/context',r=>r.fulfill({json:{data:{user:{id:user},contexts:[{office_id:office,user_id:user,office_name:'Escritório Fictício',display_name:'Pessoa Fictícia',role_code:role,permissions:['foundation.access','users.manage','cash.read','cash.open',...extraPermissions,...(role==='owner'?['cash.manage','cash.read_all']:[])]}]}}}));
  await page.route('**/api/notifications/summary',r=>r.fulfill({json:{data:{unread:0}}}));
  await page.route('**/api/cash/dashboard',r=>r.fulfill({json:{data:{...dashboard,scope:r.request().postDataJSON().scope,can_manage:role==='owner',can_read_all:role==='owner'}}}));
  await page.route('**/api/cash/configuration',r=>r.fulfill({json:{data:config}}));
@@ -124,4 +124,37 @@ test('caixa: abre unidade com Pix e sem conta em espécie',async({page})=>{
  await page.getByRole('button',{name:'Abrir meu caixa',exact:true}).click();
  expect((await opening).postDataJSON()).toMatchObject({office_id:office,unit_id:unit,cash_account_id:null,opening_cents:0});
  await expect(page.getByText('Seu caixa sem espécie foi aberto.',{exact:true})).toBeVisible();
+});
+
+
+test('Pix escolhe a unidade Pix apesar de outro caixa aberto e boleto abre o cadastro correto',async({page})=>{
+ const pixUnit='99999999-9999-4999-8999-999999999999';
+ await setup(page,'owner',{...empty,total:1,sessions:[session]},['requests.read','charges.read']);
+ await page.route('**/api/cash/configuration',route=>route.fulfill({json:{data:{...config,units_total:2,
+  units:[...config.units,{id:pixUnit,name:'Unidade Pix',active:true,version:1}],
+  accounts:config.accounts.map(item=>item.type==='digital'?{...item,unit_id:pixUnit}:item),
+  payment_methods:config.payment_methods.map(item=>({...item,unit_id:pixUnit})),
+ }}}));
+ await page.route('**/api/cash/open',route=>route.fulfill({json:{data:{...empty,total:2,sessions:[session,
+  {...session,id:'99999999-9999-4999-8999-999999999998',unit_id:pixUnit,unit_name:'Unidade Pix',cash_account_id:null,
+   account_name:'Caixa sem espécie',opening_cents:0,numerario_cents:0},
+ ]}}}));
+ await page.route('**/api/cash/statement',route=>route.fulfill({json:{data:{
+  session:{id:'99999999-9999-4999-8999-999999999998',unit_id:pixUnit,unit_name:'Unidade Pix',operator_name:'Pessoa Fictícia',
+   is_self:true,status:'open',version:1,opened_at:'2026-10-22T14:00:00Z',closed_at:null,cash_account_id:null,opening_cents:0,
+   cash_cents:0,received_cents:0,refunded_cents:0,digital_cents:0,can_operate:true,can_refund:false},
+  entries:[],total:0,page:1,page_size:5,can_receive:true,payments:{items:[],total:0,page:1},
+ }}}));
+ await page.route('**/api/cash/eligible-charges',route=>route.fulfill({json:{data:{items:[],total:0,page:1,page_size:5}}}));
+ await page.goto('/caixa');
+ await page.getByRole('button',{name:'Boleto manual',exact:true}).click();
+ await page.getByRole('button',{name:'Configurar Boleto manual',exact:true}).click();
+ await expect(page.getByRole('combobox',{name:'Tipo',exact:true})).toHaveValue('boleto');
+ await page.getByRole('tab',{name:'Meu caixa',exact:true}).click();
+ await page.getByRole('button',{name:'Pix manual',exact:true}).click();
+ await expect(page.getByRole('combobox',{name:'Unidade',exact:true})).toHaveValue(pixUnit);
+ const request=page.waitForRequest(request=>request.url().endsWith('/api/cash/open'));
+ await page.getByRole('button',{name:'Abrir caixa para Pix manual',exact:true}).click();
+ expect((await request).postDataJSON()).toMatchObject({unit_id:pixUnit,cash_account_id:null,opening_cents:0});
+ await expect(page.getByRole('combobox',{name:'Forma de pagamento',exact:true})).toHaveValue(config.payment_methods[0].id);
 });

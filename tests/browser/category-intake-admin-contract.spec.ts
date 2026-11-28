@@ -240,9 +240,12 @@ test('tipos e modelos continuam na categoria sem salvar ou manter o campo de ori
 
 test('cria e publica um modelo de resposta para o código do CAR',async({page})=>{
  const mask='AA-0000000-HHHH.HHHH.HHHH.HHHH.HHHH.HHHH.HHHH.HHHH';
- const fixture=await setup(page,{form:{...empty,revision:1,fields:[{key:'car',label:'Código do CAR',type:'text',required:true,options:[]}]}});
+ const fixture=await setup(page,{form:{...empty,revision:1}});
  await open(page);
+ await page.getByRole('button',{name:'Adicionar campo Código do CAR'}).click();
+ await expect(page.getByLabel('Nome do campo')).toHaveValue('Código do CAR');
  const model=page.getByLabel('Modelo de resposta');
+ await expect(model).toHaveValue(JSON.stringify(['Código do CAR',mask]));
  await expect(model.locator('option').filter({hasText:'Código do CAR'})).toHaveText(`Código do CAR · ${mask}`);
  await page.getByRole('button',{name:'Criar modelo',exact:true}).click();
  await page.getByLabel('Nome do modelo').fill('Cadastro Ambiental Rural');

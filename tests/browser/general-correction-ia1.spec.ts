@@ -794,6 +794,7 @@ test('Cenários 8 e 11: Bancos e Pagamentos carrega múltiplas páginas de conta
 
   // 1. Erro 503 exibe alerta explícito com Tentar novamente (NUNCA lista vazia falsa)
   await page.goto('/configuracoes/bancos-pagamentos');
+  await page.getByRole('tab',{name:'Bancos e provedores'}).click();
   const retryBtn = page.getByRole('button', { name: 'Tentar novamente', exact: true });
   await expect(retryBtn).toBeVisible();
 

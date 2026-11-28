@@ -137,3 +137,15 @@ export const cashApi={
  open:(office_id:string,input:CashOpen,signal?:AbortSignal)=>request<CashDashboard>('/open','POST',{office_id,...input},signal),
 };
 export const cashError=(cause:unknown)=>cause instanceof CashError?cause:new CashError(503);
+
+
+export async function loadOwnOpenCashSessions(office:string,signal:AbortSignal){
+ const filters:CashFilters={status:'open',unit_id:null,query:''};
+ const first=await cashApi.filteredDashboard(office,'own',1,5,filters,signal);
+ const sessions=[...first.sessions];
+ for(let page=2;page<=Math.ceil(first.total/5);page++){
+  const next=await cashApi.filteredDashboard(office,'own',page,5,filters,signal);
+  sessions.push(...next.sessions);
+ }
+ return sessions;
+}

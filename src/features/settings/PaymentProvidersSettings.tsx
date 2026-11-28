@@ -24,7 +24,7 @@ import {
   type ProviderEnvironment,
   type ProviderReceivingOptions,
 } from '../../../shared/paymentCheckout';
-import type { CashNavigationState } from '../../../shared/manualPaymentFlow';
+import { manualReceiptMethods, type CashNavigationState, type ManualReceiptMethod } from '../../../shared/manualPaymentFlow';
 import { paths } from '../../app/routes';
 import { useAuth } from '../auth/AuthProvider';
 import { paymentProvidersApi, PaymentProvidersError } from './paymentProvidersApi';
@@ -61,7 +61,8 @@ export function PaymentProvidersSettings({
   office: string;
   onPendingChange?: (pending: boolean) => void;
 }) {
-  const [tab, setTab] = useState<Tab>('providers');
+  const [tab, setTab] = useState<Tab>('manual');
+  const [terminalToRemove,setTerminalToRemove]=useState<string>();
   const [state, setState] = useState<PaymentProvidersState | null>(null);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -380,16 +381,27 @@ export function PaymentProvidersSettings({
 
       {tab === 'manual' && (
         <section className="jn-provider-card" aria-label="Pagamentos manuais no Caixa">
-          <h3>Pix, boleto e cartão</h3>
+          <h3>Recebimentos no Caixa</h3>
+          <p className="customer-note">Confira o crédito ou a venda concluída antes de registrar o pagamento.</p>
           <ul className="finance-ledger">
-            <li><strong>Pix manual</strong><p>Confira o crédito no extrato e informe o pagamento no Caixa.</p></li>
-            <li><strong>Boleto manual</strong><p>Vincule a forma Boleto a uma conta bancária. Registre o recebimento depois de conferir o crédito.</p></li>
-            <li><strong>Cartão na maquininha</strong><p>Realize a venda no terminal e informe o valor, a taxa e a referência do comprovante no Caixa.</p></li>
+            {(Object.keys(manualReceiptMethods) as ManualReceiptMethod[]).map(method=>(
+              <li key={method}>
+                <strong>{manualReceiptMethods[method]}</strong>
+                <p className="customer-note">{method==='boleto'?'Use uma conta bancária da unidade para registrar boletos pagos.'
+                  :method==='pix'?'Confira o crédito na conta de destino.':'Confira a venda na maquininha, o valor e a taxa do cartão.'}</p>
+                <div className="account-actions">
+                  {officeContext?.permissions.includes('cash.read') && <Link className="primary-button" to={paths.cash}
+                    state={{office_id:office,tab:'own',payment_method:method} satisfies CashNavigationState}>Abrir caixa para {manualReceiptMethods[method]}</Link>}
+                  {canManageCash && <Link className="secondary-button" to={paths.cash}
+                    state={{office_id:office,tab:'configuration',payment_method:method,configuration_editor:'payment_method'} satisfies CashNavigationState}>
+                    Configurar {manualReceiptMethods[method]}</Link>}
+                  {canManageCash&&method==='boleto'&&<Link className="team-text-button" to={paths.cash}
+                    state={{office_id:office,tab:'configuration',payment_method:method,configuration_editor:'account'} satisfies CashNavigationState}>
+                    Cadastrar conta bancária</Link>}
+                </div>
+              </li>
+            ))}
           </ul>
-          <div className="account-actions">
-            {canManageCash && <Link className="secondary-button" to={paths.cash} state={{ office_id: office, tab: 'configuration' }}>Configurar formas no Caixa</Link>}
-            {officeContext?.permissions.includes('cash.read') && <Link className="primary-button" to={paths.cash} state={{ office_id: office, tab: 'own' }}>Abrir meu Caixa</Link>}
-          </div>
         </section>
       )}
 
@@ -890,6 +902,20 @@ export function PaymentProvidersSettings({
                       >
                         Verificar disponibilidade
                       </button>
+                      {terminalToRemove===t.id
+                        ? <div role="group" aria-label={`Confirmar remoção de ${t.label}`}>
+                          <p className="customer-note">Remover {t.label} da lista de maquininhas?</p>
+                          <button type="button" className="secondary-button" disabled={busy||!backendReady}
+                            onClick={()=>void runAction(async()=>{
+                              const next=await paymentProvidersApi.removeTerminal(office,t.id);
+                              setTerminalToRemove(undefined);
+                              return next;
+                            },`Maquininha ${t.label} removida.`)}>Confirmar remoção</button>
+                          <button type="button" className="team-text-button" disabled={busy}
+                            onClick={()=>setTerminalToRemove(undefined)}>Cancelar remoção</button>
+                        </div>
+                        : <button type="button" className="team-text-button" disabled={busy||!backendReady}
+                            onClick={()=>setTerminalToRemove(t.id)}>Remover maquininha</button>}
                       {t.status !== 'inactive' && (
                         <button
                           type="button"

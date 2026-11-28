@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import type {CashConfiguration} from '../../../shared/cash';
 import {cashAmountToCents,cashInteger} from '../../../shared/cash';
 import type {FinanceCharge,FinanceCharges,FinanceStatement} from '../../../shared/finance';
-import {filterCompatibleUnitMethods,isChargeEligibleForManualPayment,type ManualPaymentChargeContext} from '../../../shared/manualPaymentFlow';
+import {filterCompatibleUnitMethods,isChargeEligibleForManualPayment,manualReceiptMethods,type ManualReceiptMethod,type ManualPaymentChargeContext} from '../../../shared/manualPaymentFlow';
 import type {Payment,PaymentOperation,PaymentsPage} from '../../../shared/payments';
 import {validChargeDate} from '../../../shared/charges';
 import {validPaymentOperation} from '../../../shared/payments';
@@ -17,7 +17,7 @@ type Props={
  onBusy:(busy:boolean)=>void;onEditing:(editing:boolean)=>void;
  onChanged:(statement:FinanceStatement)=>void;onRefresh:()=>void;onUnavailable:(error:CashError)=>void;
  hidden?:boolean;onCorrect?:()=>void;actions?:ReactNode;
- preselectedCharge?:ManualPaymentChargeContext;autoOpenRecord?:boolean;onAutoOpenConsumed?:()=>void;
+ paymentMethod?:ManualReceiptMethod;preselectedCharge?:ManualPaymentChargeContext;autoOpenRecord?:boolean;onAutoOpenConsumed?:()=>void;
 };
 type AllocationDraft={charge:FinanceCharge;amount:string};
 type Editor={kind:'record'}|{kind:'confirm'|'reject'|'settle';payment:Payment};
@@ -27,7 +27,7 @@ const moneyInput=(cents:number)=>`${Math.trunc(cents/100)},${String(cents%100).p
 const knownMoney=(cents:number|null)=>cents===null?'Sem informação':cashMoney(cents);
 const dateLabel=(date:string)=>date.split('-').reverse().join('/');
 
-export function CashPaymentsPanel({office,statement,configuration,disabled,onBusy,onEditing,onChanged,onRefresh,onUnavailable,hidden=false,onCorrect,actions,preselectedCharge,autoOpenRecord=false,onAutoOpenConsumed}:Props){
+export function CashPaymentsPanel({office,statement,configuration,disabled,onBusy,onEditing,onChanged,onRefresh,onUnavailable,hidden=false,onCorrect,actions,paymentMethod,preselectedCharge,autoOpenRecord=false,onAutoOpenConsumed}:Props){
  const auth=useAuth(),context=auth.contexts.find(c=>c.office_id===office&&c.role_code!=='client'),s=statement.session;
  const [receiptPayment,setReceiptPayment]=useState<string>(),[editor,setEditor]=useState<Editor>(),[pickerOpen,setPickerOpen]=useState(true),[allocations,setAllocations]=useState<AllocationDraft[]>([]),[methodId,setMethodId]=useState('');
  const [status,setStatus]=useState<'confirmed'|'pending'>('confirmed'),[presented,setPresented]=useState(''),[fee,setFee]=useState(''),[settlement,setSettlement]=useState<'pending'|'settled'>('pending'),[settledOn,setSettledOn]=useState(''),[reference,setReference]=useState(''),[evidence,setEvidence]=useState('');
@@ -46,7 +46,7 @@ export function CashPaymentsPanel({office,statement,configuration,disabled,onBus
  const canRecord=hasAuthority&&s.status==='open'&&s.can_operate&&statement.can_receive;
  const locked=disabled||busy;
  const methods=filterCompatibleUnitMethods(configuration,s.unit_id,s.cash_account_id);
- const method=methods.find(m=>m.id===methodId)||(methodId===''?methods[0]:undefined);
+ const method=methods.find(m=>m.id===methodId)||(methodId===''?(paymentMethod?methods.find(item=>item.type===paymentMethod):methods[0]):undefined);
  const total=allocations.reduce((sum,a)=>sum+(cashAmountToCents(a.amount)??0),0),totalValid=allocations.length>0&&cashInteger(total,1)&&allocations.every(a=>{const n=cashAmountToCents(a.amount);return n!==null&&cashInteger(n,1)&&n<=a.charge.balance_cents;});
  const presentedCents=cashAmountToCents(presented),feeCents=cashAmountToCents(fee);
  const cardDetails=method?.type==='card'&&feeCents!==null&&cashInteger(feeCents)&&feeCents<=total&&
@@ -154,7 +154,7 @@ export function CashPaymentsPanel({office,statement,configuration,disabled,onBus
      {allocations.length>0&&allocations.length<10&&<button type="button" className="team-text-button cash-add-charge" aria-expanded={pickerOpen} aria-controls="cash-charge-picker" onClick={()=>setPickerOpen(v=>!v)}>{pickerOpen?'Concluir seleção':'Adicionar cobrança'}</button>}
      <ul className="cash-allocation-list" aria-label="Cobranças selecionadas">{allocations.map(({charge,amount},index)=><li key={charge.id}><div><strong>{charge.protocol}</strong><span className="customer-note">Saldo {cashMoney(charge.balance_cents)}</span></div><label className="team-field">Valor para {charge.protocol} (R$)<input ref={index===allocations.length-1?amountFocus:undefined} inputMode="decimal" maxLength={14} value={amount} onChange={e=>setAllocations(old=>old.map(a=>a.charge.id===charge.id?{...a,amount:e.target.value}:a))}/></label><button type="button" className="team-text-button" aria-label={`Remover ${charge.protocol}`} onClick={()=>{setAllocations(old=>old.filter(a=>a.charge.id!==charge.id));if(allocations.length===1)setPickerOpen(true);}}>Remover</button></li>)}</ul>
      <div className="cash-config-grid cash-receipt-fields">
-      <label className="team-field">Forma de pagamento<select value={method?.id??''} onChange={e=>{setMethodId(e.target.value);setPresented('');setFee('');setSettlement('pending');setSettledOn('');}}>{!methods.length&&<option value="">Configure uma forma ativa para esta unidade</option>}{methods.map(m=><option key={m.id} value={m.id}>{m.name} · {configuration?.accounts.find(a=>a.id===m.destination_account_id)?.name}</option>)}</select></label>
+      <label className="team-field">Forma de pagamento<select value={method?.id??''} onChange={e=>{setMethodId(e.target.value);setPresented('');setFee('');setSettlement('pending');setSettledOn('');}}>{!method&&<option value="">{!methods.length?'Configure uma forma ativa para esta unidade':'Selecione a forma de pagamento'}</option>}{methods.map(m=><option key={m.id} value={m.id}>{m.type==='pix'||m.type==='boleto'||m.type==='card'?`${manualReceiptMethods[m.type]} · ` : ''}{m.name} · {configuration?.accounts.find(a=>a.id===m.destination_account_id)?.name}</option>)}</select></label>
       <label className="team-field">Confirmação do pagamento<select value={status} onChange={e=>setStatus(e.target.value as typeof status)}><option value="confirmed">Confirmado manualmente</option><option value="pending">Pendente de confirmação</option></select></label>
       {method?.type==='cash'&&<label className="team-field">Valor apresentado (R$)<input inputMode="decimal" maxLength={14} value={presented} onChange={e=>setPresented(e.target.value)}/></label>}
       {method?.type==='card'&&<><label className="team-field">Taxa do cartão (R$)<input inputMode="decimal" maxLength={14} value={fee} onChange={e=>setFee(e.target.value)}/></label><label className="team-field">Liquidação do cartão<select value={settlement} onChange={e=>setSettlement(e.target.value as typeof settlement)}><option value="pending">Pendente de liquidação</option><option value="settled">Liquidado manualmente</option></select></label>{settlement==='settled'&&<label className="team-field">Data de liquidação<input type="date" value={settledOn} onChange={e=>setSettledOn(e.target.value)}/></label>}</>}

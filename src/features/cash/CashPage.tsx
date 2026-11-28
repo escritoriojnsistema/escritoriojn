@@ -7,17 +7,17 @@ import {CashStatement} from './CashStatement';
 import {cashMoney} from './CashSessions';
 import type {CashFilters} from '../../../shared/cash';
 import {quickRequiredPermissions} from '../../../shared/finance19';
-import {evaluateCashSetupReadiness,MANUAL_PAYMENT_SETUP_GUIDANCE,type CashNavigationState} from '../../../shared/manualPaymentFlow';
+import {evaluateCashSetupReadiness,filterCompatibleUnitMethods,manualReceiptMethods,MANUAL_PAYMENT_SETUP_GUIDANCE,type ManualReceiptMethod,type CashNavigationState} from '../../../shared/manualPaymentFlow';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Link,Navigate,useLocation,useNavigate} from 'react-router-dom';
 import {ArrowLeft,Banknote,RefreshCw,Settings} from 'lucide-react';
 import type {AccessContext} from '../../../shared/access';
-import type {CashConfiguration,CashDashboard,CashOpen,CashConfigure} from '../../../shared/cash';
+import type {CashConfiguration,CashDashboard,CashOpen,CashConfigure,CashSession} from '../../../shared/cash';
 import {paths} from '../../app/routes';
 import {useAuth} from '../auth/AuthProvider';
 import {OperationHeading,OperationLayout} from '../operation/OperationLayout';
 import {OperationalFeedback} from '../operation/OperationalAccess';
-import {cashApi,cashError,CashError} from './api';
+import {cashApi,cashError,CashError,loadOwnOpenCashSessions} from './api';
 import {loadAllCashConfigurationPages} from './cashConfigLoader';
 import {CashOpeningForm} from './CashOpeningForm';
 import {CashConfigurationPanel} from './CashConfigurationPanel';
@@ -41,8 +41,13 @@ export default function CashPage(){
  return <CashWorkspace key={context.office_id} context={context} contexts={contexts} onOffice={setOffice}/>;
 }
 function CashWorkspace({context,contexts,onOffice}:{context:AccessContext;contexts:AccessContext[];onOffice:(id:string)=>void}){
- const location=useLocation(),navigate=useNavigate(),navState=location.state as CashNavigationState|null;
+ const location=useLocation(),navigate=useNavigate();
  const office=context.office_id;
+ const routeState=location.state as CashNavigationState|null;
+ const navState=routeState&&(!routeState.office_id||routeState.office_id===office)?routeState:null;
+ const paymentContext=navState?.office_id===office?navState:null;
+ const [paymentMethod,setPaymentMethod]=useState<ManualReceiptMethod|undefined>(paymentContext?.payment_method);
+ const [cashSetup,setCashSetup]=useState<CashNavigationState['configuration_editor']>(paymentContext?.configuration_editor);
  const [closureTools,setClosureTools]=useState<{sessionId:string;canAdjust:boolean}>(),[closureIntent,setClosureIntent]=useState<{mode:ClosureMode;nonce:number}>();
  const closureAction=(mode:ClosureMode)=>setClosureIntent(v=>({mode,nonce:(v?.nonce??0)+1}));
  const [statement,setStatement]=useState<string>(),[statementBusy,setStatementBusy]=useState(false),[autoOpenRecord,setAutoOpenRecord]=useState(false),[filterDraft,setFilterDraft]=useState<CashFilters>({unit_id:null,status:'all',query:''}),[filters,setFilters]=useState<CashFilters>({unit_id:null,status:'all',query:''});
@@ -57,14 +62,15 @@ function CashWorkspace({context,contexts,onOffice}:{context:AccessContext;contex
   return mayCash?'own':'charges';
  },[context.permissions,mayCash]);
  const [tab,setTab]=useState<Tab>(()=>resolveInitialTab(navState?.tab)),[scope,setScope]=useState<'own'|'all'>(()=>navState?.tab==='all'?'all':'own'),[page,setPage]=useState(1),[configPage,setConfigPage]=useState(1),[unitFilter,setUnitFilter]=useState<string|null>(navState?.office_id===office?navState.configuration_unit_id??null:null),[revision,setRevision]=useState(0),[financialRevision,setFinancialRevision]=useState(0);
- const [returnTo,setReturnTo]=useState(navState?.return_to);
- const [preselectedCharge,setPreselectedCharge]=useState(navState?.preselected_charge);
+ const returnTo=paymentContext?.return_to?.office_id===office?paymentContext.return_to:undefined;
+ const preselectedCharge=paymentContext?.preselected_charge;
  useEffect(()=>{
   if(navState?.tab)setTab(resolveInitialTab(navState.tab));
+  setPaymentMethod(paymentContext?.payment_method);
+  setCashSetup(paymentContext?.configuration_editor);
+  setPaymentSessionId('');
   if(navState?.office_id===office&&navState.configuration_unit_id){setConfigPage(1);setUnitFilter(navState.configuration_unit_id);}
-  if(navState?.return_to)setReturnTo(navState.return_to);
-  if(navState?.preselected_charge)setPreselectedCharge(navState.preselected_charge);
- },[location.key,office,navState?.office_id,navState?.tab,navState?.configuration_unit_id,navState?.return_to,navState?.preselected_charge,resolveInitialTab]);
+ },[location.key,office,navState?.office_id,navState?.tab,navState?.configuration_unit_id,paymentContext,resolveInitialTab]);
  const [size,setSize]=useState<3|5>(()=>matchMedia('(max-width:900px)').matches?3:5);
  const [data,setData]=useState<CashDashboard>(),[configuration,setConfiguration]=useState<CashConfiguration>(),[openingOptions,setOpeningOptions]=useState<CashConfiguration>(),[issues,setIssues]=useState<Partial<Record<Issue['source'],CashError>>>({}),[feedback,setFeedback]=useState(''),[blocked,setBlocked]=useState(false),[busy,setBusy]=useState(false),[reading,setReading]=useState(false),[configReading,setConfigReading]=useState(false),[referencesReading,setReferencesReading]=useState(false);
  const alive=useRef(true),mutation=useRef<AbortController|null>(null),dashboardRead=useRef<AbortController|null>(null),configRead=useRef<AbortController|null>(null),referencesRead=useRef<AbortController|null>(null);
@@ -111,19 +117,53 @@ function CashWorkspace({context,contexts,onOffice}:{context:AccessContext;contex
   catch(cause){if(!c.signal.aborted&&alive.current)fail(cause);return false;}
   finally{if(alive.current&&mutation.current===c){mutation.current=null;setBusy(false);}}
  }
- const open=(input:CashOpen)=>command(signal=>cashApi.open(office,input,signal),v=>{setData(v);setPage(1);setScope('own');setTab('own');setFeedback(input.cash_account_id?'Seu caixa foi aberto. O fundo em espécie não é receita.':'Seu caixa sem espécie foi aberto.');});
+ const open=(input:CashOpen)=>command(signal=>cashApi.open(office,input,signal),v=>{
+  if(paymentMethod&&canRecordPayment){
+   const opened=v.sessions.find(session=>session.is_self&&session.status==='open'&&session.unit_id===input.unit_id);
+   if(opened){setStatement(opened.id);setAutoOpenRecord(true);}
+  }
+  setData(v);setPage(1);setScope('own');setTab('own');setFeedback(input.cash_account_id?'Seu caixa foi aberto. O fundo em espécie não é receita.':'Seu caixa sem espécie foi aberto.');});
  const configure=(input:CashConfigure,key:string)=>command(signal=>cashApi.configure(office,input,key,signal),()=>{setRevision(n=>n+1);setFeedback('Configuração financeira registrada.');});
  const canAll=(data?.can_read_all??true)&&context.permissions.includes('cash.read_all'),canManage=(data?.can_manage??true)&&context.permissions.includes('cash.manage');
  const canCharges=context.permissions.includes('requests.read')&&context.permissions.includes('charges.read'),canExpenses=mayCash&&['expenses.read','cash.transfer'].some(permission=>context.permissions.includes(permission)),canReports=context.permissions.includes('finance.reports.read')&&context.permissions.includes('cash.read');
  const canQuick=['own','all'].includes(tab)&&!statement&&quickRequiredPermissions.every(permission=>context.permissions.includes(permission));
  const canRecordPayment=context.permissions.includes('cash.open')&&context.permissions.includes('charges.read')&&context.permissions.includes('requests.read');
  const shown=data?.scope===scope?data:undefined,controlsBusy=busy||statementBusy;
- const readiness=evaluateCashSetupReadiness(openingOptions??configuration,data?.sessions??[]);
+ const [ownOpenSessions,setOwnOpenSessions]=useState<CashSession[]>();
+ const needsOpenLookup=!!data&&(scope!=='own'||!!filters.unit_id||filters.status!=='all'||!!filters.query||data.total>data.sessions.length);
+ useEffect(()=>{
+  if(blocked||!mayCash||!needsOpenLookup)return;
+  const controller=new AbortController();
+  void loadOwnOpenCashSessions(office,controller.signal).then(sessions=>{
+   if(!controller.signal.aborted)setOwnOpenSessions(sessions);
+  }).catch(cause=>{
+   if(controller.signal.aborted)return;
+   setOwnOpenSessions(undefined);
+   if([401,403].includes(cashError(cause).status))fail(cause,'dashboard');
+  });
+  return()=>controller.abort();
+ },[office,blocked,needsOpenLookup,mayCash,revision,financialRevision,fail]);
+ const knownSessions=needsOpenLookup&&ownOpenSessions
+  ? [...new Map([...ownOpenSessions,...(data?.sessions??[])].map(session=>[session.id,session])).values()]
+  : data?.sessions??[];
+ const readiness=evaluateCashSetupReadiness(openingOptions??configuration,knownSessions);
  const openOwnSession=readiness.open_own_session;
- function changeTab(next:Tab){if(mutation.current||statementBusy)return;setTab(next);setStatement(undefined);setAutoOpenRecord(false);setFeedback('');setIssues({});if(next==='own'||next==='all'){setScope(next);setPage(1);}}
+ const matchingUnits=paymentMethod?openingOptions?.units.filter(unit=>
+  filterCompatibleUnitMethods(openingOptions,unit.id,null).some(method=>method.type===paymentMethod)
+ )??[]:[];
+ const matchingSessions=paymentMethod?knownSessions.filter(session=>session.is_self&&session.status==='open'&&
+  filterCompatibleUnitMethods(openingOptions,session.unit_id,session.cash_account_id).some(method=>method.type===paymentMethod)
+ ):[];
+ const [paymentSessionId,setPaymentSessionId]=useState('');
+ const selectedPaymentSession=paymentSessionId
+  ? matchingSessions.find(session=>session.id===paymentSessionId)
+  : matchingSessions[0];
+ const selectedSessionUnavailable=!!paymentSessionId&&!selectedPaymentSession;
+ function changeTab(next:Tab){if(mutation.current||statementBusy)return;setTab(next);if(next!=='configuration')setCashSetup(undefined);setStatement(undefined);setAutoOpenRecord(false);setFeedback('');setIssues({});if(next==='own'||next==='all'){setScope(next);setPage(1);}}
  function openManualPaymentInCash(){
-  if(!openOwnSession)return;
-  setStatement(openOwnSession.id);
+  const target=paymentMethod?selectedPaymentSession:openOwnSession;
+  if(!target)return;
+  setStatement(target.id);
   setAutoOpenRecord(true);
  }
  function goBackToOrigin(){
@@ -140,7 +180,7 @@ function CashWorkspace({context,contexts,onOffice}:{context:AccessContext;contex
    </div>
    <div className="account-actions">
     <button type="button" className={readiness.ready_to_record?'primary-button':'secondary-button'} disabled={controlsBusy} onClick={goBackToOrigin}><ArrowLeft size={16} aria-hidden="true"/>{returnTo.label}</button>
-    {readiness.ready_to_record&&openOwnSession&&canRecordPayment&&!statement&&<button type="button" className="secondary-button" disabled={controlsBusy} onClick={openManualPaymentInCash}><Banknote size={16} aria-hidden="true"/>Informar pagamento agora</button>}
+    {!paymentMethod&&readiness.ready_to_record&&openOwnSession&&canRecordPayment&&!statement&&<button type="button" className="secondary-button" disabled={controlsBusy} onClick={openManualPaymentInCash}><Banknote size={16} aria-hidden="true"/>Informar pagamento agora</button>}
    </div>
   </div>}
   {feedback&&<p role="status" className="form-feedback">{feedback}</p>}{Object.entries(issues).filter(([source])=>blocked||tab!=='configuration'||!['configuration','references'].includes(source)).map(([source,error])=><p key={source} role="alert" className="form-feedback error">{error.message}</p>)}
@@ -155,26 +195,61 @@ function CashWorkspace({context,contexts,onOffice}:{context:AccessContext;contex
     {canExpenses&&<button role="tab" aria-selected={tab==='expenses'} disabled={controlsBusy} onClick={()=>changeTab('expenses')}>Despesas e movimentações</button>}
     {canReports&&<button role="tab" aria-selected={tab==='reports'} disabled={controlsBusy} onClick={()=>changeTab('reports')}>Relatórios financeiros</button>}
    </div><button className="operation-icon-button" disabled={controlsBusy||reading||configReading||referencesReading} aria-label="Atualizar caixa" title="Atualizar caixa" onClick={()=>{setIssues({});setRevision(n=>n+1);}}><RefreshCw size={19} aria-hidden="true"/></button></div>
-   {tab==='approvals'?<ApprovalsPanel office={office} activeSessionId={openOwnSession?.id??null} highlightApprovalId={navState?.approval_id} onChanged={()=>setFinancialRevision(x=>x+1)} onOpenCash={mayCash?()=>changeTab('own'):undefined}/>:['charges','expenses','reports'].includes(tab)?(tab==='charges'&&canCharges?<ChargesPage embedded office={office}/>:tab==='expenses'&&canExpenses?<ExpensesPage embedded office={office}/>:tab==='reports'&&canReports?<ReportsPage embedded office={office}/>:null):statement?<CashStatement closureIntent={closureIntent} onClosureTools={setClosureTools} office={office} sessionId={statement} configuration={openingOptions} preselectedCharge={preselectedCharge} autoOpenRecord={autoOpenRecord} onAutoOpenConsumed={()=>setAutoOpenRecord(false)} onBack={()=>{setStatement(undefined);setAutoOpenRecord(false);}} onBusy={setStatementBusy} onChanged={()=>setFinancialRevision(x=>x+1)}/>:tab==='configuration'?(
+   {tab==='approvals'?<ApprovalsPanel office={office} activeSessionIds={new Set(knownSessions.filter(session=>session.is_self&&session.status==='open').map(session=>session.id))} highlightApprovalId={navState?.approval_id} onChanged={()=>setFinancialRevision(x=>x+1)} onOpenCash={mayCash?()=>changeTab('own'):undefined}/>:['charges','expenses','reports'].includes(tab)?(tab==='charges'&&canCharges?<ChargesPage embedded office={office}/>:tab==='expenses'&&canExpenses?<ExpensesPage embedded office={office}/>:tab==='reports'&&canReports?<ReportsPage embedded office={office}/>:null):statement?<CashStatement closureIntent={closureIntent} onClosureTools={setClosureTools} office={office} sessionId={statement} configuration={openingOptions} paymentMethod={paymentMethod} preselectedCharge={preselectedCharge} autoOpenRecord={autoOpenRecord} onAutoOpenConsumed={()=>setAutoOpenRecord(false)} onBack={()=>{setStatement(undefined);setAutoOpenRecord(false);}} onBusy={setStatementBusy} onChanged={()=>setFinancialRevision(x=>x+1)}/>:tab==='configuration'?(
     !canManage?<div className="cash-setup-notice" role="alert"><p className="customer-note">Seu perfil não possui permissão para alterar a configuração financeira deste escritório.</p></div>:
     (issues.configuration||issues.references)?<div className="cash-setup-notice" role="alert"><p className="form-feedback error">{(issues.configuration??issues.references)?.message}</p><button type="button" className="secondary-button" disabled={configReading} onClick={()=>{setIssues({});setRevision(n=>n+1);}}>Tentar novamente</button></div>:
     !configuration||!openingOptions?<p className="customer-note">Carregando configuração financeira...</p>:
-    <CashConfigurationPanel key={office} data={configuration} references={openingOptions} sessions={data?.sessions??[]} busy={busy||referencesReading||configReading} size={size} onSave={configure} onClear={()=>{setIssues({});setFeedback('');}} onPage={setConfigPage} onUnit={id=>{setUnitFilter(id);setConfigPage(1);}} pending={configReading} onGoOpenCash={()=>changeTab('own')}/>
+    <CashConfigurationPanel key={`${office}:${cashSetup??''}:${paymentMethod??''}`} preset={cashSetup?{kind:cashSetup,paymentMethod}:undefined} data={configuration} references={openingOptions} sessions={data?.sessions??[]} busy={busy||referencesReading||configReading} size={size} onSave={configure} onClear={()=>{setIssues({});setFeedback('');}} onPage={setConfigPage} onUnit={id=>{setUnitFilter(id);setConfigPage(1);}} pending={configReading} onGoOpenCash={()=>changeTab('own')}/>
    ):<>
-    {tab==='own'&&canRecordPayment&&openingOptions&&<div className="jn-manual-cash-banner">
+    {tab==='own'&&canRecordPayment&&<section className="jn-manual-cash-banner" aria-label="Informar pagamento manualmente">
      <div>
       <strong>Informar pagamento manualmente</strong>
-      <p className="customer-note">{(!readiness.setup_complete||openOwnSession&&!readiness.ready_to_record)?MANUAL_PAYMENT_SETUP_GUIDANCE:openOwnSession?`Caixa aberto em ${openOwnSession.unit_name}. Informe pagamentos presenciais, Pix manual, boleto, cartão avulso ou transferência diretamente no extrato.`:'Abra seu caixa individual abaixo para informar ou solicitar a confirmação de pagamentos manuais.'}</p>
+      <div className="account-actions" role="group" aria-label="Meio de recebimento">
+       {(Object.keys(manualReceiptMethods) as ManualReceiptMethod[]).map(method=><button key={method} type="button"
+        className={paymentMethod===method?'primary-button':'secondary-button'} aria-pressed={paymentMethod===method}
+        disabled={controlsBusy} onClick={()=>{setPaymentMethod(current=>current===method?undefined:method);setPaymentSessionId('');}}>
+        {manualReceiptMethods[method]}
+       </button>)}
+      </div>
+      {paymentMethod&&openingOptions&&!matchingUnits.length&&<div>
+       <p className="customer-note">{paymentMethod==='boleto'
+        ? 'Vincule Boleto manual a uma conta bancária ativa da mesma unidade para registrar boletos pagos.'
+        : `Vincule ${manualReceiptMethods[paymentMethod]} a uma conta de destino ativa da mesma unidade.`}</p>
+       {canManage&&<div className="account-actions">
+        <button className="secondary-button" type="button" disabled={controlsBusy}
+         onClick={()=>{setUnitFilter(null);setConfigPage(1);setCashSetup('payment_method');changeTab('configuration');}}>Configurar {manualReceiptMethods[paymentMethod]}</button>
+        {paymentMethod==='boleto'&&<button className="secondary-button" type="button" disabled={controlsBusy}
+         onClick={()=>{setUnitFilter(null);setConfigPage(1);setCashSetup('account');changeTab('configuration');}}>Cadastrar conta bancária</button>}
+       </div>}
+      </div>}
+      {paymentMethod&&(matchingSessions.length>1||selectedSessionUnavailable&&matchingSessions.length>0)&&<label className="team-field">Caixa para o recebimento
+       <select value={selectedPaymentSession?.id??''} disabled={controlsBusy} onChange={event=>setPaymentSessionId(event.target.value)}>
+        {selectedSessionUnavailable&&<option value="">Selecione outro caixa</option>}
+        {matchingSessions.map(session=><option key={session.id} value={session.id}>{session.unit_name}</option>)}
+       </select>
+      </label>}
+      {paymentMethod&&selectedSessionUnavailable&&<p className="customer-note">O caixa selecionado ficou indisponível. Escolha outro caixa aberto ou abra uma sessão para este meio.</p>}
+      {paymentMethod&&selectedPaymentSession&&<p className="customer-note">Caixa aberto em {selectedPaymentSession.unit_name}.</p>}
+      {!paymentMethod&&openingOptions&&<p className="customer-note">{readiness.ready_to_record
+       ? `Caixa aberto em ${openOwnSession?.unit_name}. Você também pode selecionar um meio acima.`
+       : readiness.setup_complete?'Escolha a forma de recebimento ou abra seu caixa individual.':MANUAL_PAYMENT_SETUP_GUIDANCE}</p>}
      </div>
      <div className="account-actions">
-      {(!readiness.setup_complete||openOwnSession&&!readiness.ready_to_record)?(canManage&&<button type="button" className="primary-button" disabled={controlsBusy} onClick={()=>changeTab('configuration')}><Settings size={17} aria-hidden="true"/>Configurar financeiro</button>):openOwnSession?<button type="button" className="primary-button" disabled={controlsBusy} onClick={openManualPaymentInCash}><Banknote size={17} aria-hidden="true"/>Informar pagamento manualmente</button>:null}
+      {(paymentMethod?!!selectedPaymentSession:readiness.ready_to_record)&&<button type="button" className="primary-button"
+       disabled={controlsBusy} onClick={openManualPaymentInCash}><Banknote size={17} aria-hidden="true"/>
+       {paymentMethod?`Informar ${manualReceiptMethods[paymentMethod]}`:'Informar pagamento manualmente'}</button>}
+      {!paymentMethod&&!readiness.setup_complete&&canManage&&openingOptions&&<button type="button" className="primary-button"
+       disabled={controlsBusy} onClick={()=>{setCashSetup(undefined);changeTab('configuration');}}><Settings size={17} aria-hidden="true"/>Configurar financeiro</button>}
      </div>
-    </div>}
-    {tab==='own'&&shown&&openingOptions&&shown.can_open&&<CashOpeningForm canManage={canManage} onConfigure={id=>{setConfigPage(1);setUnitFilter(id??null);changeTab('configuration');}} configuration={openingOptions} sessions={shown.sessions} busy={busy||referencesReading} onOpen={open} onClear={()=>{setIssues({});setFeedback('');}}/>}
+    </section>}
+    {tab==='own'&&shown&&openingOptions&&shown.can_open&&<CashOpeningForm key={paymentMethod??'all'} paymentMethod={paymentMethod}
+     canManage={canManage} onConfigure={id=>{setConfigPage(1);setUnitFilter(id??null);setCashSetup(undefined);changeTab('configuration');}}
+     configuration={openingOptions} sessions={knownSessions} busy={busy||referencesReading} onOpen={open}
+     onClear={()=>{setIssues({});setFeedback('');}}/>}
     {tab==='own'&&shown&&!shown.can_open&&<p className="customer-note">Você pode consultar seu caixa. A abertura exige autorização do escritório.</p>}
     <form className="cash-list-filters" onSubmit={e=>{e.preventDefault();setFilters({...filterDraft,query:filterDraft.query.trim()});setPage(1);}}><label className="team-field">Unidade dos caixas<select value={filterDraft.unit_id??''} disabled={controlsBusy} onChange={e=>setFilterDraft(v=>({...v,unit_id:e.target.value||null}))}><option value="">Todas as unidades</option>{openingOptions?.units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label><label className="team-field">Situação<select value={filterDraft.status} disabled={controlsBusy} onChange={e=>setFilterDraft(v=>({...v,status:e.target.value as CashFilters['status']}))}><option value="all">Todos</option><option value="open">Abertos</option><option value="closed">Fechados</option></select></label><label className="team-field">Operador ou conta<input value={filterDraft.query} maxLength={120} onChange={e=>setFilterDraft(v=>({...v,query:e.target.value}))}/></label><button className="secondary-button" disabled={busy||reading}>Filtrar caixas</button></form>
     {shown?.summary&&<dl className="cash-totals"><div><dt>Caixas no filtro</dt><dd>{shown.summary.open} abertos · {shown.summary.closed} fechados</dd></div><div><dt>Saldo histórico em espécie</dt><dd>{cashMoney(shown.summary.numerario_cents)}</dd></div><div><dt>Recebimentos líquidos</dt><dd>{cashMoney(shown.summary.received_cents)}</dd></div></dl>}
-    {shown&&<><CashSessions data={shown} size={size} onStatement={setStatement}/><nav className="team-pagination" aria-label="Paginação de caixas"><button className="team-text-button" disabled={busy||reading||shown.page<=1} onClick={()=>setPage(shown.page-1)}>Anterior</button><span>{shown.page}/{Math.max(1,Math.ceil(shown.total/size))} · {shown.total} caixas</span><button className="team-text-button" disabled={busy||reading||shown.page*size>=shown.total} onClick={()=>setPage(shown.page+1)}>Próxima</button></nav></>}
+    {shown&&<><CashSessions data={shown} size={size} onStatement={id=>{setPaymentMethod(undefined);setStatement(id);}}/><nav className="team-pagination" aria-label="Paginação de caixas"><button className="team-text-button" disabled={busy||reading||shown.page<=1} onClick={()=>setPage(shown.page-1)}>Anterior</button><span>{shown.page}/{Math.max(1,Math.ceil(shown.total/size))} · {shown.total} caixas</span><button className="team-text-button" disabled={busy||reading||shown.page*size>=shown.total} onClick={()=>setPage(shown.page+1)}>Próxima</button></nav></>}
    </>}
 
   </>}

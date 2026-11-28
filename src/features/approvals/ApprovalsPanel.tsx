@@ -11,7 +11,7 @@ import '../settings/paymentProviders.css';
 
 type Props = {
   office: string;
-  activeSessionId?: string | null;
+  activeSessionIds: ReadonlySet<string>;
   highlightApprovalId?: string;
   onChanged?: () => void;
   onOpenCash?: () => void;
@@ -19,7 +19,7 @@ type Props = {
 
 export function ApprovalsPanel({
   office,
-  activeSessionId,
+  activeSessionIds,
   highlightApprovalId,
   onChanged,
   onOpenCash,
@@ -88,14 +88,15 @@ export function ApprovalsPanel({
   }
 
   async function executeApproved(item: FinancialApprovalItem) {
-    if (busyId || !activeSessionId) return;
+    const sessionId=item.session_id;
+    if (busyId || !sessionId || !activeSessionIds.has(sessionId)) return;
     setBusyId(item.id);
     setError('');
     setFeedback('');
     try {
       await financialApprovalsApi.executePayment(item.id, {
         office_id: office,
-        session_id: activeSessionId,
+        session_id: sessionId,
         expected_charge_version: item.charge_version_snapshot,
         idempotency_key: `exec-${crypto.randomUUID()}`,
       });
@@ -186,6 +187,7 @@ export function ApprovalsPanel({
           {items.map((item) => {
             const highlighted = highlightApprovalId === item.id;
             const isBusy = busyId === item.id;
+            const hasLinkedCash=Boolean(item.session_id&&activeSessionIds.has(item.session_id));
             return (
               <li
                 key={item.id}
@@ -318,12 +320,12 @@ export function ApprovalsPanel({
                     <button
                       type="button"
                       className="primary-button"
-                      disabled={isBusy || !activeSessionId}
+                      disabled={isBusy || !hasLinkedCash}
                       onClick={() => void executeApproved(item)}
                     >
                       Executar pagamento autorizado no caixa aberto
                     </button>
-                    {!activeSessionId && (
+                    {!hasLinkedCash && (
                       <>
                         {onOpenCash && (
                           <button
@@ -337,7 +339,7 @@ export function ApprovalsPanel({
                           </button>
                         )}
                         <span className="customer-note">
-                          Abra um caixa individual para concluir o lançamento autorizado.
+                          O caixa vinculado precisa estar aberto. Se ele já foi encerrado, solicite uma autorização no novo caixa.
                         </span>
                       </>
                     )}

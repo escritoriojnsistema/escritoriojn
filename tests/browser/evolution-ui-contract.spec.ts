@@ -87,7 +87,7 @@ for (const viewport of [
   { name: 'desktop', width: 1440, height: 900 },
   { name: 'mobile', width: 390, height: 844 },
 ]) {
-  test(`Cenário 21 (${viewport.name}): Bancos e Pagamentos renderiza 5 abas, contas/unidades, sem overflow e <= 4 atalhos mobile`, async ({
+  test(`Cenário 21 (${viewport.name}): Bancos e Pagamentos apresenta boleto e remove maquininha inativa sem overflow`, async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -114,12 +114,9 @@ for (const viewport of [
         },
       }),
     );
-    await page.route('**/api/payment-providers/state', (r) =>
-      r.fulfill({
-        json: {
-          data: {
+    const state = {
             office_id: OFFICE_ID,
-            backend_ready: false,
+            backend_ready: true,
             providers: [],
             pix: {
               enabled: false,
@@ -143,7 +140,8 @@ for (const viewport of [
               settlement_days_credit: null,
               settlement_days_debit: null,
             },
-            terminals: [],
+            terminals: [{id:METHOD_ID,label:'Balcão de teste',manufacturer:'Fabricante',model:'Modelo',
+              status:'inactive',provider_name:'Operadora',connection_mode:'local_agent_connector'}],
             diagnostics: [
               {
                 id: 'backend-readiness',
@@ -179,15 +177,24 @@ for (const viewport of [
                 notes: 'Banco oficial para cobrança Pix dinâmica e conciliação.',
               },
             ],
-          },
-        },
-      }),
-    );
+    };
+    await page.route('**/api/payment-providers/state',route=>route.fulfill({json:{data:state}}));
+    await page.route('**/api/payment-providers/terminal/remove',route=>{
+      expect(route.request().postDataJSON()).toEqual({office_id:OFFICE_ID,terminal_id:METHOD_ID});
+      return route.fulfill({json:{data:{...state,terminals:[]}}});
+    });
 
     await page.goto('/configuracoes/bancos-pagamentos');
     await expect(page.getByRole('heading', { name: /Bancos e Pagamentos/i })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Bancos e provedores/i })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Maquininhas/i })).toBeVisible();
+    await expect(page.getByRole('tab',{name:'Pagamentos manuais'})).toHaveAttribute('aria-selected','true');
+    await expect(page.getByRole('link',{name:'Configurar Boleto manual'})).toBeVisible();
+    await page.getByRole('tab',{name:'Maquininhas'}).click();
+    await page.getByRole('button',{name:'Remover maquininha',exact:true}).click();
+    await page.getByRole('button',{name:'Confirmar remoção',exact:true}).click();
+    await expect(page.getByText('Nenhuma maquininha cadastrada neste escritório.')).toBeVisible();
+    await page.getByRole('tab',{name:'Bancos e provedores'}).click();
     await expect(page.getByLabel(/Conta recebedora vinculada/i)).toBeVisible();
     await expect(page.getByLabel(/Unidade \/ destino financeiro/i)).toBeVisible();
 
@@ -227,12 +234,16 @@ for (const viewport of [
         },
       }),
     );
+    const otherSession='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const activeCash={unit_id:UNIT_ID,unit_name:'Unidade Sede',cash_account_id:null,account_name:'Caixa sem espécie',
+      operator_name:'Operador Caixa',is_self:true,status:'open',opened_at:'2026-11-21T10:00:00Z',
+      opening_cents:0,numerario_cents:0,received_cents:0};
     await page.route('**/api/cash/dashboard', (r) =>
       r.fulfill({
         json: {
           data: {
-            sessions: [],
-            total: 0,
+            sessions: [{...activeCash,id:otherSession},{...activeCash,id:SESSION_ID}],
+            total: 2,
             page: 1,
             page_size: 5,
             scope: 'own',
@@ -252,7 +263,7 @@ for (const viewport of [
                 id: APPROVAL_ID,
                 office_id: OFFICE_ID,
                 kind: 'manual_payment',
-                status: 'pending',
+                status: 'approved',
                 charge_id: CHARGE_ID,
                 charge_version_snapshot: 2,
                 request_id: REQUEST_ID,
@@ -284,8 +295,8 @@ for (const viewport of [
                 expires_at: '2026-11-22T10:00:00Z',
                 decided_at: null,
                 executed_at: null,
-                can_decide: true,
-                can_execute: false,
+                can_decide: false,
+                can_execute: true,
                 invalidation_reason: null,
               },
               {
@@ -338,6 +349,10 @@ for (const viewport of [
       }),
     );
 
+    await page.route(`**/api/financial-approvals/${APPROVAL_ID}/execute-payment`,route=>{
+      expect(route.request().postDataJSON()).toMatchObject({session_id:SESSION_ID});
+      return route.fulfill({json:{data:{id:APPROVAL_ID,status:'executed'}}});
+    });
     await page.goto('/caixa');
     await page.getByRole('tab', { name: /Autorizações/i }).click();
     await expect(page.getByText('JN-2026-000110')).toBeVisible();
@@ -346,6 +361,8 @@ for (const viewport of [
     await expect(page.getByText('Conta Bancária PJ · Unidade Sede')).toBeVisible();
     await expect(page.getByText('JN-2026-000111')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Aprovar', exact: true }).first()).toBeVisible();
+    await page.getByRole('button',{name:'Executar pagamento autorizado no caixa aberto'}).click();
+    await expect(page.getByRole('status').filter({hasText:'Pagamento manual autorizado concluído'})).toBeVisible();
 
     if (process.env.CAPTURE_VERIFY_SCREENSHOTS) {
       await page.screenshot({ path: `${ART}/verify-approvals-${viewport.name}.png`, fullPage: true });

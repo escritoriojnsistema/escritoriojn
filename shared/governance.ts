@@ -95,6 +95,7 @@ Object.assign(auditActionNames,{
  'payment_providers.validated':'Conexão de provedor de pagamento validada',
  'payment_terminals.configured':'Maquininha de cartão configurada',
  'payment_terminals.deactivated':'Maquininha de cartão desativada',
+ 'payment_terminals.removed':'Maquininha de cartão removida',
 });
 Object.assign(auditTargetNames,{
  financial_approval:'Autorização financeira',
