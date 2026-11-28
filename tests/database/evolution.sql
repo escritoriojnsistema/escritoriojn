@@ -586,7 +586,21 @@ BEGIN
     RAISE EXCEPTION 'EVOLUTION FAIL EVO-10: terminal sem heartbeat foi apresentado como disponível';
   EXCEPTION WHEN SQLSTATE 'PT503' THEN NULL;
   END;
+  PERFORM public.payment_terminal_deactivate('00000000-0000-4000-e000-0000000ee001',v_terminal,'evo-deactivate-1');
+  v_state := public.payment_terminal_remove('00000000-0000-4000-e000-0000000ee001',v_terminal);
+  IF v_state->'terminals' IS DISTINCT FROM '[]'::jsonb OR
+     public.payment_terminal_remove('00000000-0000-4000-e000-0000000ee001',v_terminal)->'terminals' IS DISTINCT FROM '[]'::jsonb THEN
+    RAISE EXCEPTION 'EVOLUTION FAIL EVO-10: remoção não retirou terminal inativo da lista';
+  END IF;
+  BEGIN
+    PERFORM public.payment_terminal_test('00000000-0000-4000-e000-0000000ee001',v_terminal);
+    RAISE EXCEPTION 'EVOLUTION FAIL EVO-10: terminal removido continua disponível para teste';
+  EXCEPTION WHEN SQLSTATE 'PT404' THEN NULL;
+  END;
   PERFORM set_config('role', v_admin, true);
+  IF NOT EXISTS(SELECT FROM private.payment_terminals WHERE id=v_terminal AND archived_at IS NOT NULL AND status='inactive') THEN
+    RAISE EXCEPTION 'EVOLUTION FAIL EVO-10: remoção não preservou cadastro arquivado';
+  END IF;
   IF EXISTS (SELECT 1 FROM private.payment_providers WHERE id = v_provider AND credential_ref IS NOT NULL AND credential_ref !~ '^vault://') THEN
     RAISE EXCEPTION 'EVOLUTION FAIL EVO-10: credencial armazenada fora de referência segura';
   END IF;

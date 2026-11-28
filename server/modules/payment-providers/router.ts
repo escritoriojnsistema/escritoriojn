@@ -66,6 +66,10 @@ function mapSafeError(res: Response, error: { code?: string; message?: string })
     return;
   }
   const msg = error.message ?? '';
+  if (msg === 'TERMINAL_HAS_PENDING_PAYMENT' && error.code === 'PT409') {
+    errorResponse(res, 409, msg, 'Concilie o pagamento pendente antes de remover esta maquininha.');
+    return;
+  }
   const status = STATUS_MAP[msg];
   if (status && error.code === `PT${status}`) {
     const safeMessages: Record<number, string> = {
@@ -592,5 +596,29 @@ paymentProvidersRouter.post('/terminal/deactivate', async (req, res) => {
     res.json({ data: projectState(b.office_id, data) });
   } catch {
     errorResponse(res, 503, 'PROVIDERS_UNAVAILABLE', 'Não foi possível desativar a maquininha.');
+  }
+});
+
+
+paymentProvidersRouter.post('/terminal/remove', async (req, res) => {
+  const b: unknown = req.body;
+  if (Object.keys(req.query).length || !fields(b, ['office_id', 'terminal_id']) ||
+      !uuid(b.office_id) || !uuid(b.terminal_id)) {
+    errorResponse(res, 422, 'PROVIDER_VALIDATION', 'Selecione uma maquininha válida.');
+    return;
+  }
+  try {
+    const { client } = res.locals.providersAuth as NonNullable<Awaited<ReturnType<typeof authenticatedClient>>>;
+    const { data, error } = await client.rpc('payment_terminal_remove', {
+      p_office_id: b.office_id,
+      p_terminal_id: b.terminal_id,
+    });
+    if (error) {
+      mapSafeError(res, error);
+      return;
+    }
+    res.json({ data: projectState(b.office_id, data) });
+  } catch {
+    errorResponse(res, 503, 'PROVIDERS_UNAVAILABLE', 'Não foi possível remover a maquininha.');
   }
 });

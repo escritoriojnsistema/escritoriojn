@@ -1,3 +1,9 @@
+# Acesso direto aos recebimentos e remoção de maquininhas (27/11/2026)
+
+Meu Caixa oferece entradas por Pix manual, boleto manual e cartão na maquininha. Cada entrada usa a unidade e o caixa compatíveis. A confirmação autorizada usa a sessão vinculada ao pedido. Bancos e Pagamentos abre na área de recebimentos manuais e encaminha ao cadastro de cada forma. Boleto exige conta bancária ativa na mesma unidade. Categorias oferece o campo Código do CAR a partir do modelo existente.
+
+A remoção de maquininha arquiva o cadastro, preserva vínculos históricos e exige a conciliação de operações eletrônicas pendentes. A disponibilidade de um terminal depende da verificação da operadora e do sinal do aparelho.
+
 # Caixa sem espécie, pagamentos manuais e código do CAR (27/11/2026)
 
 O Caixa individual pode abrir sem conta em espécie e com fundo zero quando a unidade tem uma forma de recebimento digital ativa e uma conta compatível. Pix, cartão e boleto recebidos fora do sistema usam o lançamento manual, com as permissões e a conferência do Caixa. Boleto manual usa conta bancária. A autorização de cartão preserva a taxa e a data de liquidação informadas. Em Categorias, o modelo Código do CAR aceita o identificador completo com oito grupos hexadecimais.

@@ -23,7 +23,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { chargesApi, chargesError } from '../charges/api';
 import { noticesChanged } from '../notifications/api';
 import { ManualPaymentApprovalForm } from '../approvals/ManualPaymentApprovalForm';
-import { cashApi, cashError, type CashError } from './api';
+import { loadOwnOpenCashSessions, cashApi, cashError, type CashError } from './api';
 import { loadAllCashConfigurationPages } from './cashConfigLoader';
 import { cashMoney } from './CashSessions';
 
@@ -94,8 +94,8 @@ export function ManualPaymentAction({
   const [chargeMissing, setChargeMissing] = useState(false);
   const [configuration, setConfiguration] = useState<CashConfiguration | null>(null);
   const [dashboard, setDashboard] = useState<CashDashboard | null>(null);
-  const [sessionVersion, setSessionVersion] = useState<number | null>(null);
-  const [sessionCanOperate, setSessionCanOperate] = useState<boolean>(false);
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+  const [sessionState, setSessionState] = useState<{id:string;version:number;canOperate:boolean}>();
 
   // Manual payment form fields
   const [methodId, setMethodId] = useState('');
@@ -168,18 +168,22 @@ export function ManualPaymentAction({
         cashApi.dashboard(office, 'own', 1, 5, controller.signal),
       ]);
       if (controller.signal.aborted) return;
+      const sessions=dash.total>dash.sessions.length
+        ? await loadOwnOpenCashSessions(office,controller.signal)
+        : dash.sessions;
+      if(controller.signal.aborted)return;
       setConfiguration(cfg);
-      setDashboard(dash);
+      setDashboard({...dash,sessions});
 
-      const openSession = dash.sessions.find((s) => s.is_self && s.status === 'open');
+      const selected=sessions.find(session=>session.id===selectedSessionId&&session.is_self&&session.status==='open');
+      const openSession=evaluateCashSetupReadiness(cfg,selectedSessionId?(selected?[selected]:[]):sessions).open_own_session;
       if (openSession) {
         const stmt = await cashApi.statement(office, openSession.id, 1, controller.signal);
         if (controller.signal.aborted) return;
-        setSessionVersion(stmt.session.version);
-        setSessionCanOperate(Boolean(stmt.session.can_operate && stmt.can_receive));
+        setSessionState({id:stmt.session.id,version:stmt.session.version,
+          canOperate:Boolean(stmt.session.can_operate&&stmt.can_receive)});
       } else {
-        setSessionVersion(null);
-        setSessionCanOperate(false);
+        setSessionState(undefined);
       }
 
       if (activeCharge && activeCharge.balance_cents > 0) {
@@ -195,7 +199,7 @@ export function ManualPaymentAction({
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [authority.can_access, customerName, office, origin, providedCharge, requestId]);
+  }, [authority.can_access, customerName, office, origin, providedCharge, requestId, selectedSessionId]);
 
   useEffect(() => {
     if (open) {
@@ -207,7 +211,13 @@ export function ManualPaymentAction({
     return null;
   }
 
-  const readiness = evaluateCashSetupReadiness(configuration, dashboard?.sessions ?? []);
+  const openSessions=dashboard?.sessions.filter(session=>session.is_self&&session.status==='open')??[];
+  const selectedSession=openSessions.find(session=>session.id===selectedSessionId);
+  const selectedSessionUnavailable=!!selectedSessionId&&!selectedSession;
+  const readiness=evaluateCashSetupReadiness(configuration,selectedSessionId?(selectedSession?[selectedSession]:[]):openSessions);
+  const currentSessionState=sessionState?.id===readiness.open_own_session?.id?sessionState:undefined;
+  const sessionVersion=currentSessionState?.version??null;
+  const sessionCanOperate=Boolean(currentSessionState?.canOperate);
   const compatibleMethods = readiness.compatible_methods_for_open_session;
   const selectedMethod =
     compatibleMethods.find((m) => m.id === methodId) ??
@@ -468,6 +478,20 @@ export function ManualPaymentAction({
             chargeEligible &&
             configuration && (
               <>
+                {(openSessions.length>1||selectedSessionUnavailable&&openSessions.length>0)&&!showApprovalForm&&<label className="team-field">
+                  Caixa para o recebimento
+                  <select value={readiness.open_own_session?.id??''} disabled={busy||disabled||loading}
+                    onChange={event=>{
+                      setSelectedSessionId(event.target.value);setMethodId('');setPresentedInput('');setFeeInput('0,00');
+                      setSettlement('pending');setSettledOn('');attemptRef.current=null;
+                    }}>
+                    {selectedSessionUnavailable&&<option value="">Selecione outro caixa</option>}
+                    {openSessions.map(session=><option key={session.id} value={session.id}>{session.unit_name}</option>)}
+                  </select>
+                </label>}
+                {selectedSessionUnavailable&&<p className="customer-note">
+                  O caixa selecionado ficou indisponível. Escolha novamente o caixa para o recebimento.
+                </p>}
                 <dl className="jn-breakdown-grid" aria-label="Resumo oficial da cobrança">
                   <div>
                     <dt>Protocolo</dt>

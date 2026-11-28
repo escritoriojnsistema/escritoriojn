@@ -186,6 +186,8 @@ export const paymentProvidersApi = {
   ) => callProviders<PaymentProvidersState>('/terminal/save', input, signal),
   testTerminal: (office_id: string, terminal_id: string, signal?: AbortSignal) =>
     callProviders<PaymentProvidersState>('/terminal/test', { office_id, terminal_id }, signal),
+  removeTerminal: (office_id: string, terminal_id: string, signal?: AbortSignal) =>
+    callProviders<PaymentProvidersState>('/terminal/remove', { office_id, terminal_id }, signal),
   deactivateTerminal: (
     office_id: string,
     terminal_id: string,

@@ -1,7 +1,7 @@
 import {useRef,useState,type FormEvent} from 'react';
 import {DoorOpen,Plus,Save,X} from 'lucide-react';
 import {isCashPaymentDestination,isCashPaymentType,validCashConfigure,type CashAccount,type CashConfiguration,type CashConfigure,type CashPaymentMethod,type CashSession,type CashUnit} from '../../../shared/cash';
-import {evaluateCashSetupReadiness} from '../../../shared/manualPaymentFlow';
+import {evaluateCashSetupReadiness,type ManualReceiptMethod} from '../../../shared/manualPaymentFlow';
 type Kind=CashConfigure['kind'];
 type Draft={kind:Kind;id:string|null;expected_version:number|null;name:string;active:boolean;unit_id:string;type:string;destination_account_id:string};
 const accountTypes={cash:'Espécie (dinheiro físico)',bank:'Bancária (conta interna / manual)',digital:'Digital (carteira ou conta digital)'};
@@ -11,6 +11,21 @@ const emptyMessages:Record<Kind,string>={
  account:'Nenhuma conta cadastrada.',
  payment_method:'Nenhuma forma de pagamento disponível.',
 };
+type Preset={kind:'account'|'payment_method';paymentMethod?:ManualReceiptMethod};
+function draftFromPreset(preset:Preset,references:CashConfiguration,unitId:string|null):Draft {
+ const method=preset.paymentMethod;
+ const eligibleAccounts=method
+  ? references.accounts.filter(account=>account.active&&isCashPaymentDestination(method,account.type))
+  : [];
+ const unit=references.units.find(unit=>unit.active&&unit.id===unitId)
+  ?? references.units.find(unit=>unit.active&&eligibleAccounts.some(account=>account.unit_id===unit.id))
+  ?? references.units.find(unit=>unit.active);
+ const accounts=eligibleAccounts.filter(account=>account.unit_id===unit?.id);
+ return {kind:preset.kind,id:null,expected_version:null,active:true,unit_id:unit?.id??'',
+  name:preset.kind==='payment_method'&&preset.paymentMethod?methodTypes[preset.paymentMethod]:'',
+  type:preset.kind==='account'?'bank':preset.paymentMethod??'pix',
+  destination_account_id:preset.kind==='payment_method'&&accounts.length===1?accounts[0].id:''};
+}
 const addLabels:Record<Kind,string>={
  unit:'Adicionar unidade',
  account:'Adicionar conta',
@@ -34,8 +49,8 @@ function List({kind,title,hint,items,total,size,disabled,onEdit}:{kind:Kind;titl
   </details>
  </div>;
 }
-export function CashConfigurationPanel({data,references,sessions=[],busy,size,onSave,onClear,onPage,onUnit,pending,onGoOpenCash}:{data:CashConfiguration;references:CashConfiguration;sessions?:CashSession[];busy:boolean;size:3|5;onSave:(input:CashConfigure,key:string)=>Promise<boolean>;onClear:()=>void;onPage:(page:number)=>void;onUnit:(id:string|null)=>void;pending:boolean;onGoOpenCash?:()=>void}){
- const [draft,setDraft]=useState<Draft>(),[error,setError]=useState('');
+export function CashConfigurationPanel({data,references,sessions=[],busy,size,onSave,onClear,onPage,onUnit,pending,onGoOpenCash,preset}:{preset?:Preset;data:CashConfiguration;references:CashConfiguration;sessions?:CashSession[];busy:boolean;size:3|5;onSave:(input:CashConfigure,key:string)=>Promise<boolean>;onClear:()=>void;onPage:(page:number)=>void;onUnit:(id:string|null)=>void;pending:boolean;onGoOpenCash?:()=>void}){
+ const [draft,setDraft]=useState<Draft|undefined>(()=>preset?draftFromPreset(preset,references,data.unit_id):undefined),[error,setError]=useState('');
  const attempt=useRef<{payload:string;key:string}|undefined>(undefined);
  const pages=Math.max(1,Math.ceil(Math.max(data.units_total,data.accounts_total,data.payment_methods_total)/data.page_size));
  const readiness=evaluateCashSetupReadiness(references,sessions);
@@ -60,7 +75,7 @@ export function CashConfigurationPanel({data,references,sessions=[],busy,size,on
     <li>Abertura do caixa: {readiness.has_open_own_session?'caixa individual aberto':'abra seu Caixa para informar pagamentos'}</li>
    </ol>
    <p className="customer-note">Contas bancárias ou digitais cadastradas aqui são contas internas do escritório usadas para receber pagamentos manuais (Pix, boleto, transferência ou maquininha avulsa) e como destino em <strong>Configurações → Bancos e Pagamentos</strong>. Elas não exigem integração bancária automatizada para funcionar.</p>
-   {readiness.setup_complete&&!readiness.has_open_own_session&&onGoOpenCash&&<div className="account-actions"><button type="button" className="primary-button" disabled={busy||!!draft} onClick={onGoOpenCash}><DoorOpen size={17} aria-hidden="true"/>Ir para abertura do caixa</button></div>}
+   {(preset||readiness.setup_complete&&!readiness.has_open_own_session)&&onGoOpenCash&&<div className="account-actions"><button type="button" className="primary-button" disabled={busy||!!draft} onClick={onGoOpenCash}><DoorOpen size={17} aria-hidden="true"/>Ir para abertura do caixa</button></div>}
   </div>
   <label className="team-field team-office">Filtrar cadastros por unidade<select disabled={busy||!!draft} value={data.unit_id??''} onChange={e=>onUnit(e.target.value||null)}><option value="">Todas as unidades</option>{references.units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
   {draft&&<form className="cash-config-editor" onSubmit={save} noValidate><h2>{draft.id?'Editar':'Adicionar'} {draft.kind==='unit'?'unidade':draft.kind==='account'?'conta':'forma de pagamento'}</h2><fieldset disabled={busy}><div className="cash-config-grid">

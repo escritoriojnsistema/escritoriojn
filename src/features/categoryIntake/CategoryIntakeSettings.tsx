@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import {
+  carResponseModel,
   identifiesCredential,
   validCategoryFormCommand,
   type CategoryDocumentSlot,
@@ -368,6 +369,19 @@ function CategoryIntakeWorkspace({
                             <span>Adicionar campo</span>
                           </button>
                         </div>
+
+                        <button type="button" className="team-text-button" disabled={draft.fields.length>=24}
+                          onClick={()=>{
+                            const existing=draft.fields.findIndex(field=>field.model?.mask===carResponseModel.mask);
+                            if(existing>=0){setFieldIndex(existing);return;}
+                            update({fields:[...draft.fields,{
+                              key:`car_${crypto.randomUUID().slice(0,8)}`,
+                              label:carResponseModel.name,type:'text',required:false,options:[],model:carResponseModel,
+                            }]});
+                            setFieldIndex(draft.fields.length);
+                          }}>
+                          <Plus size={17} aria-hidden="true"/>Adicionar campo Código do CAR
+                        </button>
 
                         {!draft.fields.length ? (
                           <p className="team-empty category-intake-empty-pane">Nenhum campo configurado.</p>

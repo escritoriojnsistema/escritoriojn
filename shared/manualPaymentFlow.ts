@@ -4,6 +4,7 @@ import type {
   CashAccount,
   CashConfiguration,
   CashPaymentMethod,
+  CashPaymentType,
   CashSession,
   CashUnit,
 } from './cash.js';
@@ -45,9 +46,19 @@ export type ManualPaymentReturnTarget = {
   charge?: ManualPaymentChargeContext;
 };
 
+export const manualReceiptMethods = {
+  pix: 'Pix manual',
+  boleto: 'Boleto manual',
+  card: 'Cartão na maquininha',
+} as const satisfies Partial<Record<CashPaymentType, string>>;
+
+export type ManualReceiptMethod = keyof typeof manualReceiptMethods;
+
 export type CashNavigationState = {
   office_id?: string;
   configuration_unit_id?: string;
+  payment_method?: ManualReceiptMethod;
+  configuration_editor?: 'account' | 'payment_method';
   tab?: 'own' | 'all' | 'configuration' | 'charges' | 'expenses' | 'reports' | 'approvals';
   approval_id?: string;
   open_manual_payment?: boolean;
@@ -213,8 +224,10 @@ export function evaluateCashSetupReadiness(
     );
   });
 
-  const openOwnSession =
-    sessions.find((s) => s.is_self && s.status === 'open') ?? null;
+  const openSessions = sessions.filter((session) => session.is_self && session.status === 'open');
+  const openOwnSession = openSessions.find((session) =>
+    filterCompatibleUnitMethods(configuration, session.unit_id, session.cash_account_id).length > 0,
+  ) ?? openSessions[0] ?? null;
 
   const compatibleForSession = openOwnSession
     ? filterCompatibleUnitMethods(
