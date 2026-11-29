@@ -1,48 +1,177 @@
+/* Settings Hub & Shared Sub-section Styles — Desktop & Mobile Single-Screen Fit */
 .settings-main {
   width: 100%;
   min-width: 0;
+  max-width: 1152px;
+  margin: 0 auto;
+}
+
+.settings-main.is-hub-screen {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.settings-header-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.settings-header-row .operation-heading {
+  flex: 1 1 280px;
+  margin-bottom: 0;
+  gap: 4px;
+}
+
+.settings-main.is-hub-screen .operation-heading .eyebrow {
+  color: #7c5800;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.settings-main.is-hub-screen .operation-heading h1 {
+  font-family: 'Titillium Web', var(--jn-font-display, system-ui, sans-serif);
+  font-size: 32px;
+  line-height: 38px;
+  letter-spacing: -0.4px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.settings-main.is-hub-screen .operation-heading p:not(.eyebrow) {
+  font-size: 14px;
+  line-height: 20px;
+  color: #475569;
+  margin: 0;
+}
+
+.settings-office-select {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #475569;
+}
+
+.settings-office-select select {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.settings-office-select select:focus {
+  outline: none;
+  border-color: #112236;
+  box-shadow: 0 0 0 2px rgba(17, 34, 54, 0.18);
+}
+
+.settings-hub-frame {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 2px;
 }
 
 .settings-destinations {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  min-width: 0;
 }
 
-.settings-destinations > :is(a,button) {
+.settings-destinations > :is(a, button) {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 78px;
-  padding: 16px 18px;
-  border: 1px solid var(--jn-border, #dbe3e8);
-  border-radius: var(--jn-radius-md, 12px);
-  background: var(--jn-surface, #ffffff);
-  box-shadow: var(--jn-shadow-xs);
-  color: var(--jn-navy, #103248);
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 76px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  color: #0f172a;
+  text-align: left;
   text-decoration: none;
-  transition: border-color 160ms var(--jn-ease, ease), box-shadow 160ms var(--jn-ease, ease), transform 140ms var(--jn-ease, ease);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
 
-.settings-destinations > :is(a,button):hover {
-  border-color: var(--jn-border-strong, #bccad3);
-  box-shadow: var(--jn-shadow-sm);
-  transform: translateY(-1px);
+.settings-destinations > :is(a, button):hover:not(:disabled) {
+  border-color: #c5963a;
+  background: #f8fafc;
+}
+
+.settings-destinations > :is(a, button):focus-visible {
+  outline: 2px solid #112236;
+  outline-offset: 2px;
+}
+
+.settings-destinations > button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.settings-module-icon {
+  flex-shrink: 0;
+  color: #475569;
+  transition: color 120ms ease-out;
+}
+
+.settings-destinations > :is(a, button):hover:not(:disabled) .settings-module-icon {
+  color: #112236;
+}
+
+.settings-module-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .settings-destinations strong {
   display: block;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--jn-navy, #103248);
+  font-size: 15.5px;
+  line-height: 21px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .settings-destinations small {
   display: block;
-  margin-top: 4px;
-  color: var(--jn-muted, #556b7a);
-  font-size: 12px;
-  line-height: 1.5;
+  margin-top: 0;
+  color: #475569;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .settings-destinations svg {
@@ -51,13 +180,45 @@
 
 .settings-destinations .settings-chevron {
   margin-left: auto;
-  color: var(--jn-muted, #556b7a);
-  transition: transform 150ms var(--jn-ease, ease), color 150ms var(--jn-ease, ease);
+  color: #475569;
+  transition: transform 120ms ease-out, color 120ms ease-out;
 }
 
-.settings-destinations > :is(a,button):hover .settings-chevron {
+.settings-destinations > :is(a, button):hover:not(:disabled) .settings-chevron {
   transform: translateX(2px);
-  color: var(--jn-navy, #103248);
+  color: #112236;
+}
+
+/* Compact Desktop Fit for shorter laptops (<= 780px height) */
+@media (min-width: 901px) and (max-height: 780px) {
+  .settings-main.is-hub-screen {
+    gap: 8px;
+  }
+
+  .settings-main.is-hub-screen .operation-heading h1 {
+    font-size: 26px;
+    line-height: 30px;
+  }
+
+  .settings-destinations {
+    gap: 8px;
+  }
+
+  .settings-destinations > :is(a, button) {
+    min-height: 64px;
+    padding: 10px 14px;
+    border-radius: 14px;
+  }
+
+  .settings-destinations strong {
+    font-size: 14.5px;
+    line-height: 19px;
+  }
+
+  .settings-destinations small {
+    font-size: 12.5px;
+    line-height: 16px;
+  }
 }
 
 .settings-tabs {
@@ -94,6 +255,10 @@
 .settings-main input,
 .settings-main select {
   min-height: 44px;
+}
+
+.settings-main.is-hub-screen .settings-office-select select {
+  min-height: 40px;
 }
 
 .settings-main .team-field {
@@ -248,15 +413,88 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 600px) {
+/* Mobile Single-Screen Fit (<= 900px) — All 11 Modules Fit Compactly in One Frame */
+@media (max-width: 900px), (hover: none) and (pointer: coarse) and (max-width: 1200px) {
+  .settings-main.is-hub-screen {
+    gap: 6px;
+  }
+
+  .settings-header-row {
+    gap: 6px;
+  }
+
+  .settings-main.is-hub-screen .operation-heading {
+    gap: 1px;
+  }
+
+  .settings-main.is-hub-screen .operation-heading .eyebrow {
+    font-size: 11px;
+    line-height: 14px;
+  }
+
+  .settings-main.is-hub-screen .operation-heading h1 {
+    font-size: 25px;
+    line-height: 29px;
+    letter-spacing: -0.25px;
+  }
+
+  .settings-main.is-hub-screen .operation-heading p:not(.eyebrow) {
+    font-size: 12.5px;
+    line-height: 16px;
+  }
+
+  .settings-office-select {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .settings-office-select select {
+    font-size: 16px;
+    height: 38px;
+    min-height: 38px;
+  }
+
   .settings-destinations {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+
+  .settings-destinations > :is(a, button) {
+    min-height: 46px;
+    padding: 6px 12px;
     gap: 10px;
+    border-radius: 12px;
   }
-  .settings-destinations > :is(a,button) {
-    min-height: 68px;
-    padding: 12px 14px;
+
+  .settings-module-icon {
+    width: 18px;
+    height: 18px;
   }
+
+  .settings-module-copy {
+    gap: 0;
+  }
+
+  .settings-destinations strong {
+    font-size: 13.5px;
+    line-height: 17px;
+  }
+
+  .settings-destinations small {
+    font-size: 12px;
+    line-height: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .settings-destinations .settings-chevron {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+@media (max-width: 600px) {
   .settings-main input,
   .settings-main select {
     font-size: 16px;
@@ -282,9 +520,6 @@
   }
 }
 
-
-.settings-destinations > button { width: 100%; text-align: left; font: inherit; cursor: pointer; }
-.settings-destinations > button:disabled { cursor: default; opacity: .65; }
 .legal-destinations { margin-bottom: 16px; }
 .privacy-controller-editor { margin-top: 18px; }
 .privacy-controller-editor > summary { cursor: pointer; padding: 12px 0; font-weight: 600; }

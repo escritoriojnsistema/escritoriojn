@@ -1,0 +1,490 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Configurações — Escritório JN (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-navy': '#112236',
+        'on-brand-navy': '#FFFFFF',
+        'brand-navy-elevated': '#182D46',
+        'brand-navy-border': '#253D59',
+        'brand-navy-muted': '#94A3B8',
+        'brand-gold': '#C5963A',
+        'brand-gold-pill': '#F4CE6A',
+        'on-brand-gold-pill': '#1B1B1D',
+        'brand-gold-tint': '#4B3A1D',
+        'brand-gold-border': '#7C5E28',
+        'success': '#16A34A',
+        'on-success': '#272727',
+        'progress-navy': '#162A41',
+        'track-bg': '#DDE3EA',
+        'inner-panel': '#F1F4F8',
+        'badge-red': '#EF4444',
+        'light-primary': '#000B1B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#112236',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#7C5800',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#F4CE6A',
+        'light-on-secondary-container': '#1B1B1D',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-background': '#F1F5F9',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F4F8',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'dark-primary': '#B7C8E2',
+        'dark-on-primary': '#112236',
+        'dark-primary-container': '#182D46',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#F4CE6A',
+        'dark-on-secondary': '#271900',
+        'dark-secondary-container': '#4B3A1D',
+        'dark-on-secondary-container': '#FFE5BB',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-background': '#0B131E',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#112236',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#182D46',
+        'dark-surface-container': '#1E3552',
+        'dark-surface-container-high': '#253D59',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#253D59',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Titillium Web"', 'sans-serif'],
+        'title': ['"PT Sans"', 'sans-serif'],
+        'body': ['"PT Sans"', 'sans-serif'],
+        'label': ['"PT Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['32px', { lineHeight: '38px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg-mobile': ['26px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '700' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '700' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&amp;family=Spline+Sans+Mono&amp;family=Titillium+Web:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] flex flex-col justify-between bg-light-background" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Dark Navy Top Header (Shell Parity) -->
+    <header class="bg-brand-navy text-on-brand-navy px-gutter-lg py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-brand-gold text-[24px]" aria-hidden="true">balance</span>
+        <span data-design-text-token="headline-md" class="font-headline text-headline-md tracking-wider uppercase text-on-brand-navy">ESCRITÓRIO JN</span>
+      </div>
+      <div class="flex items-center gap-gutter-sm">
+        <button type="button" aria-label="Notificações" class="relative p-gutter-xs text-on-brand-navy hover:text-brand-gold-pill transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">notifications</span>
+          <!-- COMPONENT: badge-dot -->
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Novas notificações" class="w-2 h-2 rounded-full bg-badge-red absolute top-1 right-1"></span>
+        </button>
+        <button type="button" aria-label="Perfil do usuário" class="w-8 h-8 rounded-full bg-brand-navy-elevated border border-brand-gold-border flex items-center justify-center text-brand-gold-pill">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">person</span>
+        </button>
+        <button type="button" aria-label="Abrir menu" class="p-gutter-xs text-on-brand-navy hover:text-brand-gold-pill transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[24px]" aria-hidden="true">menu</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content (Single-Screen Fit, No External Page Scroll) -->
+    <main class="flex-1 px-gutter-lg py-gutter-sm flex flex-col gap-gutter-sm min-h-0">
+
+      <!-- Hub View: All 11 Modules Fit in One Screen -->
+      <div id="mobile-hub-view" class="flex-1 min-h-0 flex flex-col gap-gutter-sm">
+        <!-- Top Back + Heading -->
+        <div class="flex flex-col gap-gutter-xs shrink-0">
+          <div class="flex items-center justify-between gap-gutter-sm">
+            <a href="#inicio" class="inline-flex items-center gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Voltar ao início</span>
+            </a>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-secondary">ESCRITÓRIO JN</span>
+          </div>
+
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-light-on-surface">Configurações</h1>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Organização, pessoas e regras do escritório.</p>
+        </div>
+
+        <!-- Compact 11-Module List -->
+        <section aria-label="Módulos de configurações" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-gutter-xs">
+          <button type="button" data-module="importacao" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">inventory_2</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Importação</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Lotes, rejeições, origem e saldos iniciais.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="continuidade" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">verified_user</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Continuidade</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Limites, responsáveis, backup e recuperação.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="privacidade" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">shield</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Privacidade</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Avisos legais e direitos autorais do sistema.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="auditoria" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">history</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Auditoria</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Histórico, relatórios e prazo de arquivo.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="arquivados" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">archive</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Arquivados</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Solicitações encerradas e referências preservadas.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="equipe" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">group</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Equipe e convites</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Pessoas, funções e permissões de acesso.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="categorias" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">layers</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Categorias</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Categorias de serviços e solicitações.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="acessos" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">schedule</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Acessos</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Saída automática por inatividade.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="bancos" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">account_balance</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Bancos e Pagamentos</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Bancos, Pix, cartões e diagnósticos.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="conta" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">account_circle</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Conta</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Dados pessoais, segurança e preferências.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+
+          <button type="button" data-module="app" class="text-left bg-light-surface border border-light-outline-variant rounded-md px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm shrink-0">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">smartphone</span>
+              <div class="flex flex-col min-w-0">
+                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">App</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Instalação e versão neste dispositivo.</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant shrink-0" aria-hidden="true">chevron_right</span>
+          </button>
+        </section>
+      </div>
+
+      <!-- Mobile Sub-Screen Detail View -->
+      <div id="mobile-detail-view" class="hidden flex-1 min-h-0 flex flex-col gap-gutter-sm">
+        <div class="flex flex-col gap-gutter-xs shrink-0">
+          <button type="button" id="mobile-btn-back" class="inline-flex items-center gap-gutter-xs text-light-on-surface-variant hover:text-light-on-surface self-start">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">Voltar para Configurações</span>
+          </button>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase tracking-wider text-light-secondary">ESCRITÓRIO JN</span>
+          <h2 id="mobile-detail-title" data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-light-on-surface">Módulo</h2>
+          <p id="mobile-detail-desc" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Descrição</p>
+        </div>
+
+        <section id="mobile-detail-body" class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md shadow-sm flex flex-col gap-gutter-sm">
+          <!-- Populated dynamically -->
+        </section>
+      </div>
+
+    </main>
+
+    <!-- Sticky Bottom Navigation (Shell Parity, Configurações Active) -->
+    <nav aria-label="Navegação inferior" class="sticky bottom-0 z-20 bg-light-surface border-t border-light-outline-variant px-gutter-sm py-gutter-sm grid grid-cols-4 gap-gutter-xs">
+      <a href="#inicio" class="flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant py-gutter-xs hover:text-brand-navy transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm">Início</span>
+      </a>
+      <a href="#solicitacoes" class="flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant py-gutter-xs hover:text-brand-navy transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">description</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm">Solicitações</span>
+      </a>
+      <a href="#clientes" class="flex flex-col items-center justify-center gap-gutter-xs text-light-on-surface-variant py-gutter-xs hover:text-brand-navy transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">group</span>
+        <span data-design-text-token="body-sm" class="font-body text-body-sm">Clientes</span>
+      </a>
+      <a href="#configuracoes" class="flex flex-col items-center justify-center gap-gutter-xs text-brand-navy py-gutter-xs">
+        <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">settings</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Configurações</span>
+      </a>
+    </nav>
+
+  </div>
+
+  <script>
+    (function () {
+      var modules = {
+        importacao: {
+          title: 'Importação',
+          desc: 'Lotes, rejeições, origem e conferência de saldos iniciais.',
+          fields: [
+            { label: 'Origem padrão dos lotes', value: 'Planilha CSV (UTF-8)' },
+            { label: 'Tratamento de rejeições', value: 'Isolar linhas inválidas' },
+            { label: 'Conferência de saldos', value: 'Exigir validação prévia' }
+          ],
+          action: 'Iniciar nova importação'
+        },
+        continuidade: {
+          title: 'Continuidade',
+          desc: 'Limites, responsáveis e preparação para backup e recuperação.',
+          fields: [
+            { label: 'Responsável principal', value: 'Administrador' },
+            { label: 'Frequência de backup', value: 'Diário às 23:00' },
+            { label: 'Janela de recuperação', value: '30 dias preservados' }
+          ],
+          action: 'Salvar continuidade'
+        },
+        privacidade: {
+          title: 'Privacidade',
+          desc: 'Avisos legais e direitos autorais do sistema.',
+          fields: [
+            { label: 'Controlador dos dados', value: 'Escritório JN' },
+            { label: 'Termos e LGPD', value: 'Versão vigente publicada' }
+          ],
+          action: 'Atualizar avisos'
+        },
+        auditoria: {
+          title: 'Auditoria',
+          desc: 'Histórico, relatórios e prazo de arquivo.',
+          fields: [
+            { label: 'Retenção de registros', value: '5 anos' },
+            { label: 'Eventos monitorados', value: 'Acessos, caixa e documentos' }
+          ],
+          action: 'Exportar relatório'
+        },
+        arquivados: {
+          title: 'Arquivados',
+          desc: 'Solicitações encerradas e referências preservadas.',
+          fields: [
+            { label: 'Arquivamento automático', value: '90 dias após conclusão' },
+            { label: 'Total arquivado', value: '0 solicitações' }
+          ],
+          action: 'Gerenciar arquivamentos'
+        },
+        equipe: {
+          title: 'Equipe e convites',
+          desc: 'Pessoas, funções e permissões de acesso.',
+          fields: [
+            { label: 'Função padrão', value: 'Atendente operacional' },
+            { label: 'Validade do convite', value: '7 dias' }
+          ],
+          action: 'Enviar convite'
+        },
+        categorias: {
+          title: 'Categorias',
+          desc: 'Categorias compartilhadas pelos serviços e solicitações.',
+          fields: [
+            { label: 'Categorias ativas', value: 'Previdenciário, Trabalhista, Cível' }
+          ],
+          action: 'Adicionar categoria'
+        },
+        acessos: {
+          title: 'Acessos',
+          desc: 'Saída automática por inatividade da equipe e dos clientes.',
+          fields: [
+            { label: 'Inatividade da equipe', value: '30 minutos' },
+            { label: 'Inatividade dos clientes', value: '15 minutos' }
+          ],
+          action: 'Salvar regras'
+        },
+        bancos: {
+          title: 'Bancos e Pagamentos',
+          desc: 'Bancos, Pix, cartões online, maquininhas e diagnósticos de cobrança.',
+          fields: [
+            { label: 'Chave Pix principal', value: 'Configurada e ativa' },
+            { label: 'Diagnóstico de cobrança', value: 'Sem pendências' }
+          ],
+          action: 'Executar diagnóstico'
+        },
+        conta: {
+          title: 'Conta',
+          desc: 'Dados pessoais, segurança e preferências da sua conta.',
+          fields: [
+            { label: 'Perfil de acesso', value: 'Administrador' },
+            { label: 'Verificação em duas etapas', value: 'Ativa' }
+          ],
+          action: 'Atualizar conta'
+        },
+        app: {
+          title: 'App',
+          desc: 'Instalação e versão neste dispositivo.',
+          fields: [
+            { label: 'Versão instalada', value: 'v2.4.0 (Escritório JN)' },
+            { label: 'Modo aplicativo', value: 'Pronto para instalação' }
+          ],
+          action: 'Instalar aplicativo'
+        }
+      };
+
+      var hubView = document.getElementById('mobile-hub-view');
+      var detailView = document.getElementById('mobile-detail-view');
+      var detailTitle = document.getElementById('mobile-detail-title');
+      var detailDesc = document.getElementById('mobile-detail-desc');
+      var detailBody = document.getElementById('mobile-detail-body');
+      var backBtn = document.getElementById('mobile-btn-back');
+      var cards = document.querySelectorAll('[data-module]');
+
+      function openModule(key) {
+        var data = modules[key];
+        if (!data || !hubView || !detailView) return;
+        detailTitle.textContent = data.title;
+        detailDesc.textContent = data.desc;
+
+        var html = '<div class="flex flex-col gap-gutter-sm">';
+        for (var i = 0; i < data.fields.length; i++) {
+          var f = data.fields[i];
+          html += '<div class="flex flex-col gap-gutter-xs">' +
+            '<label data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">' + f.label + '</label>' +
+            '<input type="text" value="' + f.value + '" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-xs font-body text-body-sm text-light-on-surface focus:border-brand-navy focus:outline-none">' +
+            '</div>';
+        }
+        html += '</div><button type="button" class="w-full inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded-md bg-brand-navy text-on-brand-navy">' +
+          '<span data-design-text-token="label-md" class="font-label text-label-md">' + data.action + '</span>' +
+          '</button>';
+
+        detailBody.innerHTML = html;
+        hubView.classList.add('hidden');
+        detailView.classList.remove('hidden');
+      }
+
+      for (var i = 0; i < cards.length; i++) {
+        cards[i].addEventListener('click', function () {
+          openModule(this.getAttribute('data-module'));
+        });
+      }
+
+      if (backBtn && hubView && detailView) {
+        backBtn.addEventListener('click', function () {
+          detailView.classList.add('hidden');
+          hubView.classList.remove('hidden');
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
