@@ -36,12 +36,12 @@ function AccessSettingsEditor({office,onDenied,onPendingChange}:Props){
  return <section className="access-settings" aria-label="Políticas de inatividade">
   <div className="access-settings-intro"><p>A sessão é encerrada após o prazo sem interação. Equipe e clientes têm políticas independentes.</p><button className="operation-icon-button" aria-label="Atualizar prazos" title="Atualizar prazos" disabled={busy||fatal} onClick={()=>{setError(undefined);setFeedback('');setRevision(n=>n+1);}}><RefreshCw size={19} aria-hidden="true"/></button></div>
   {error&&<p role="alert" className="form-feedback error">{error.message}</p>}{feedback&&<p role="status" className="form-feedback">{feedback}</p>}
-  {!fatal&&state&&(['team','client'] as const).map(audience=><form key={audience} onSubmit={event=>void save(event,audience)} className="access-policy-form">
+  {!fatal&&state&&<div className="access-policies-grid">{(['team','client'] as const).map(audience=><form key={audience} onSubmit={event=>void save(event,audience)} className="access-policy-form">
    <h2>{audience==='team'?'Equipe':'Clientes'}</h2>
    <div className="access-policy-fields"><label className="team-field" htmlFor={`idle-${audience}`}>Encerrar após<select id={`idle-${audience}`} value={custom[audience]?'custom':draft[audience]} disabled={busy||!state.can_manage} onChange={event=>{setFeedback('');setError(undefined);const value=event.target.value;setCustom(previous=>({...previous,[audience]:value==='custom'}));if(value!=='custom')setDraft(previous=>({...previous,[audience]:value}));}}>{presets.map(n=><option key={n} value={n}>{label(n)}</option>)}<option value="custom">Personalizado</option></select></label>
    {custom[audience]&&<label className="team-field" htmlFor={`idle-custom-${audience}`}>Minutos (5 a 1440)<input id={`idle-custom-${audience}`} type="number" inputMode="numeric" min={5} max={1440} step={1} required disabled={busy||!state.can_manage} value={draft[audience]} onChange={event=>{setDraft(previous=>({...previous,[audience]:event.target.value}));setFeedback('');setError(undefined);}}/></label>}</div>
    <div className="team-actions"><button className="primary-button" type="submit" disabled={busy||!state.can_manage||Number(draft[audience])===state.policies[audience].idle_minutes}>Salvar prazo {audience==='team'?'da equipe':'dos clientes'}</button><button className="team-text-button" type="button" disabled={busy||Number(draft[audience])===state.policies[audience].idle_minutes} onClick={()=>{const n=state.policies[audience].idle_minutes;setDraft(previous=>({...previous,[audience]:String(n)}));setCustom(previous=>({...previous,[audience]:!presets.includes(n)}));setFeedback('');setError(undefined);}}>Cancelar</button></div>
-  </form>)}
+  </form>)}</div>}
   {error&&!fatal&&!state&&<button className="team-text-button" type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button>}
  </section>;
 }

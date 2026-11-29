@@ -1,18 +1,47 @@
-/* Etapa 6 — Settings -> Bancos e Pagamentos & Etapas 4-5 Financial Approvals */
+/* Bancos e Pagamentos & Financial Approvals — Unified Settings Tokens */
 .jn-providers-shell {
-  display: grid;
-  gap: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+
+.jn-providers-shell .team-toolbar {
+  margin-bottom: 0;
+  padding-bottom: 6px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.jn-providers-shell .team-tabs {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  gap: 4px;
+  min-width: 0;
+}
+
+.jn-providers-shell .team-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.jn-providers-shell .team-tabs button {
+  flex: 0 0 auto;
 }
 
 .jn-providers-banner {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.95rem 1.1rem;
+  gap: 10px;
+  padding: 12px 16px;
   background: #fbf6ec;
-  border: 1px solid var(--jn-gold, #aa7d36);
-  border-radius: 10px;
-  color: var(--jn-navy, #103248);
+  border: 1px solid #e5cfa7;
+  border-radius: 14px;
+  color: #112236;
+  min-width: 0;
 }
 
 .jn-providers-banner .jn-banner-icon {
@@ -20,34 +49,42 @@
   width: 20px;
   height: 20px;
   min-width: 20px;
-  margin-top: 0.1rem;
+  margin-top: 2px;
+  color: #7c5800;
 }
 
 .jn-providers-banner p {
-  margin: 0.25rem 0 0;
-  font-size: 0.92rem;
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #475569;
 }
 
 .jn-providers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   align-items: start;
+  min-width: 0;
 }
 
 .jn-provider-card {
-  padding: 1.1rem 1.2rem;
-  background: var(--jn-surface, #ffffff);
-  border: 1px solid var(--jn-border, #d8dfe6);
-  border-radius: 10px;
+  padding: 18px 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   display: grid;
-  gap: 0.9rem;
+  gap: 12px;
+  min-width: 0;
 }
 
 .jn-provider-card h3 {
+  font-family: 'Titillium Web', var(--jn-font-display, system-ui, sans-serif);
   margin: 0;
-  font-size: 1.05rem;
-  color: var(--jn-navy, #103248);
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .jn-provider-card fieldset {
@@ -55,20 +92,32 @@
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 0.75rem;
+  gap: 10px;
+  min-width: 0;
+}
+
+.jn-provider-card .request-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.jn-provider-card .team-field {
+  margin-bottom: 0;
 }
 
 .jn-capability-matrix {
-  padding: 0.85rem;
-  background: var(--jn-bg, #faf9f6);
-  border: 1px solid var(--jn-border, #d8dfe6);
-  border-radius: 8px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
 }
 
 .jn-capability-matrix h4 {
-  margin: 0 0 0.6rem;
-  font-size: 0.92rem;
-  color: var(--jn-navy, #103248);
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #112236;
 }
 
 .jn-capability-matrix ul {
@@ -76,17 +125,17 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.4rem;
+  gap: 6px;
 }
 
 .jn-capability-matrix li {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.86rem;
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid rgba(16, 50, 72, 0.08);
+  gap: 6px;
+  font-size: 12.5px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 .jn-capability-matrix li.cap-yes strong {
@@ -94,25 +143,26 @@
 }
 
 .jn-capability-matrix li.cap-no strong {
-  color: var(--jn-muted, #526270);
+  color: #475569;
   font-weight: 500;
 }
 
 .jn-method-checks legend {
   font-weight: 600;
-  color: var(--jn-navy, #103248);
-  margin-bottom: 0.45rem;
+  color: #112236;
+  margin-bottom: 6px;
+  font-size: 13px;
 }
 
 .jn-check-row {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 0.65rem;
-  min-height: 36px;
-  font-size: 0.92rem;
-  line-height: 1.35;
-  color: var(--jn-ink, #17232c);
+  gap: 10px;
+  min-height: 40px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: #0f172a;
   cursor: pointer;
 }
 
@@ -120,52 +170,47 @@
   flex: 0 0 18px;
   width: 18px;
   height: 18px;
+  min-height: 18px;
   margin: 0;
-  accent-color: var(--jn-navy, #103248);
+  accent-color: #112236;
 }
 
 .jn-approval-box {
-  padding: 1rem 1.1rem;
-  background: var(--jn-bg, #faf9f6);
-  border: 1px solid var(--jn-border, #d8dfe6);
-  border-radius: 10px;
+  padding: 14px 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
   display: grid;
-  gap: 0.85rem;
+  gap: 10px;
 }
 
 .jn-approval-box h4 {
   margin: 0;
-  color: var(--jn-navy, #103248);
+  color: #112236;
 }
 
 .jn-approvals-panel {
   display: grid;
-  gap: 1rem;
+  gap: 12px;
 }
 
 .jn-approvals-filters {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
-}
-
-@media (max-width: 600px) {
-  .jn-approvals-filters {
-    grid-template-columns: 1fr;
-  }
+  gap: 10px;
 }
 
 .jn-approval-highlighted {
-  border-color: var(--jn-gold, #aa7d36) !important;
-  box-shadow: 0 0 0 2px rgba(170, 125, 54, 0.18);
+  border-color: #c5963a !important;
+  box-shadow: 0 0 0 2px rgba(197, 150, 58, 0.22);
 }
 
 .jn-approval-decision {
-  margin-top: 0.5rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--jn-border, #d8dfe6);
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
   display: grid;
-  gap: 0.65rem;
+  gap: 8px;
 }
 
 .jn-approval-approved,
@@ -184,7 +229,36 @@
 }
 
 .jn-approval-pending {
-  border-color: var(--jn-gold, #aa7d36);
-  color: #6b4c1c;
+  border-color: #c5963a;
+  color: #7c5800;
   background: #fbf6ec;
+}
+
+@media (max-width: 960px) {
+  .jn-providers-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .jn-providers-banner {
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+
+  .jn-provider-card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .jn-provider-card .request-grid,
+  .jn-approvals-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .jn-provider-card input,
+  .jn-provider-card select,
+  .jn-provider-card textarea {
+    font-size: 16px;
+  }
 }

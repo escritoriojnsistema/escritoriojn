@@ -98,10 +98,14 @@ export default function SettingsPage({
     <OperationLayout
       client={client}
       busy={busy}
-      viewportLock={isHomeHub}
+      viewportLock
       contextActions={actions}
     >
-      <div className={`settings-main${isHomeHub ? ' is-hub-screen' : ''}`}>
+      <div
+        className={`settings-main is-viewport-screen${
+          isHomeHub ? ' is-hub-screen' : ' is-sub-screen'
+        }`}
+      >
         <div className="settings-header-row">
           <OperationHeading
             context={context}
@@ -182,51 +186,55 @@ export default function SettingsPage({
               </InfoTrigger>
             </nav>
           </div>
-        ) : section === 'payments' ? (
-          <PaymentProvidersSettings
-            key={context.office_id}
-            office={context.office_id}
-            onPendingChange={setBusy}
-          />
-        ) : section === 'imports' ? (
-          <ImportSettings
-            key={context.office_id}
-            office={context.office_id}
-            onPendingChange={setBusy}
-            onActionsChange={setActions}
-          />
-        ) : section === 'operations' ? (
-          <OperationsSettings
-            key={context.office_id}
-            office={context.office_id}
-            onPendingChange={setBusy}
-          />
-        ) : section === 'categories' ? (
-          <CategoriesSettings
-            key={context.office_id}
-            office={context.office_id}
-            onPendingChange={setBusy}
-            onHeaderAction={setHeaderAction}
-          />
-        ) : legal ? (
-          <LegalSettings
-            key={context.office_id}
-            office={context.office_id}
-            busy={busy}
-            canEditCopyright={
-              section === 'privacy' && eligible.includes(context)
-            }
-            canEditController={
-              section === 'privacy' && context.role_code === 'owner'
-            }
-            onPendingChange={setBusy}
-          />
         ) : (
-          <AccessSettings
-            key={context.office_id}
-            office={context.office_id}
-            onPendingChange={setBusy}
-          />
+          <div className="settings-section-frame">
+            {section === 'payments' ? (
+              <PaymentProvidersSettings
+                key={context.office_id}
+                office={context.office_id}
+                onPendingChange={setBusy}
+              />
+            ) : section === 'imports' ? (
+              <ImportSettings
+                key={context.office_id}
+                office={context.office_id}
+                onPendingChange={setBusy}
+                onActionsChange={setActions}
+              />
+            ) : section === 'operations' ? (
+              <OperationsSettings
+                key={context.office_id}
+                office={context.office_id}
+                onPendingChange={setBusy}
+              />
+            ) : section === 'categories' ? (
+              <CategoriesSettings
+                key={context.office_id}
+                office={context.office_id}
+                onPendingChange={setBusy}
+                onHeaderAction={setHeaderAction}
+              />
+            ) : legal ? (
+              <LegalSettings
+                key={context.office_id}
+                office={context.office_id}
+                busy={busy}
+                canEditCopyright={
+                  section === 'privacy' && eligible.includes(context)
+                }
+                canEditController={
+                  section === 'privacy' && context.role_code === 'owner'
+                }
+                onPendingChange={setBusy}
+              />
+            ) : (
+              <AccessSettings
+                key={context.office_id}
+                office={context.office_id}
+                onPendingChange={setBusy}
+              />
+            )}
+          </div>
         )}
       </div>
     </OperationLayout>

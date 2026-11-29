@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ClipboardList, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, ClipboardList, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { validCategoryCommand, type CategoriesState, type CategoryCommand, type ServiceCategory } from '../../../shared/categories';
 import { categoriesApi, categoriesError, CategoriesError } from './categoriesApi';
+import { formatSettingsTotal } from './settingsListModel';
 import '../team/team.css';
 import '../customers/customers.css';
 import './categories.css';
@@ -42,8 +43,7 @@ function CategoriesWorkspace({ office, onDenied, onPendingChange, onHeaderAction
   const [intakeLocked,setIntakeLocked]=useState(false);
   const [intakeDirty,setIntakeDirty]=useState(false);
   const [name, setName] = useState(''), [reason, setReason] = useState(''), [message, setMessage] = useState('');
-  const [revision, setRevision] = useState(0), [page, setPage] = useState(1);
-  const [size, setSize] = useState(() => matchMedia('(max-width: 900px)').matches ? 3 : 5);
+  const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [blocked, setBlocked] = useState(false);
   const pending = useRef<AbortController | null>(null), intent = useRef<Intent | undefined>(undefined), busyRef = useRef(false);
   const editorHeading = useRef<HTMLHeadingElement>(null);
@@ -60,12 +60,6 @@ function CategoriesWorkspace({ office, onDenied, onPendingChange, onHeaderAction
     setData(undefined); setEditor(undefined); setIntakeRoot(''); setIntakeSelection(''); setName(''); setReason(''); intent.current = undefined;
     setUncertain(false); setBlocked(true); setError(failure); onDeniedRef.current?.();
   }
-  useEffect(() => {
-    const media = matchMedia('(max-width: 900px)');
-    const change = () => { setSize(media.matches ? 3 : 5); setPage(1); };
-    media.addEventListener('change', change);
-    return () => media.removeEventListener('change', change);
-  }, []);
   useEffect(() => {
     if (blocked) return;
     const controller = new AbortController();
@@ -113,8 +107,6 @@ function CategoriesWorkspace({ office, onDenied, onPendingChange, onHeaderAction
   }
   const categories=data?.items??[];
   const groups=groupCategories(archived ? data?.archived_items??[] : categories);
-  const maxPage = Math.max(1, Math.ceil(groups.length / size));
-  const shownPage = Math.min(page, maxPage), items = groups.slice((shownPage - 1) * size, shownPage * size);
   const parentId=editor?.kind==='create'?editor.parentId:editor?.item.parent_id;
   const editorGroup=editor?.kind==='rename'?groups.find(group=>group.id===(editor.item.parent_id??editor.item.id)):undefined;
   const creationParent=editor?.kind==='create'&&parentId?categories.find(item=>item.id===parentId):undefined;
@@ -160,7 +152,7 @@ function CategoriesWorkspace({ office, onDenied, onPendingChange, onHeaderAction
     {message && <p role="status" className="form-feedback">{message}</p>}
     {!blocked && <>
       {!editor && <div className="categories-actions">
-        {data?.can_manage && <button type="button" className="team-text-button" aria-pressed={archived} onClick={()=>{setArchived(v=>!v);setPage(1);}}>{archived?'Ver categorias ativas':'Ver categorias arquivadas'}</button>}
+        {data?.can_manage && <button type="button" className="team-text-button" aria-pressed={archived} onClick={()=>setArchived(v=>!v)}>{archived?'Ver categorias ativas':'Ver categorias arquivadas'}</button>}
         {data?.can_manage && <button type="button" className="primary-button" onClick={() => choose({ kind: 'create' })}><Plus size={18} aria-hidden="true" />Nova categoria</button>}
         <button type="button" className="team-text-button" disabled={busy} onClick={() => setRevision(n => n + 1)}><RefreshCw size={18} aria-hidden="true" />Atualizar categorias</button>
       </div>}
@@ -192,7 +184,7 @@ function CategoriesWorkspace({ office, onDenied, onPendingChange, onHeaderAction
           <button data-operation-local-return className="team-text-button" type="button" disabled={busy || uncertain} onClick={() => choose(creationParent?{kind:'rename',item:creationParent}:undefined)}>Cancelar</button>
         </div>
       </form> : data && <>
-        {items.length ? <ul className="customer-list" aria-label="Categorias configuradas">{items.map(group => {
+        {groups.length ? <ul className="customer-list" aria-label="Categorias configuradas">{groups.map(group => {
           const general = group.general;
           const firstEditable = general ?? group.folders[0];
           const activeGeneral = general && !general.archived_at ? general : undefined;
@@ -218,11 +210,9 @@ function CategoriesWorkspace({ office, onDenied, onPendingChange, onHeaderAction
             </div>}
           </li>;
         })}</ul> : <p className="team-empty">Nenhuma categoria configurada.</p>}
-        <nav className="team-pagination" aria-label="Paginação de categorias">
-          <button type="button" className="team-text-button" disabled={shownPage <= 1} onClick={() => setPage(shownPage - 1)}><ArrowLeft size={17} aria-hidden="true" />Anterior</button>
-          <span>{shownPage}/{maxPage} · {groups.length} {groups.length===1?'categoria':'categorias'}</span>
-          <button type="button" className="team-text-button" disabled={shownPage >= maxPage} onClick={() => setPage(shownPage + 1)}>Próxima<ArrowRight size={17} aria-hidden="true" /></button>
-        </nav>
+        <div className="settings-list-footer">
+          <span>{formatSettingsTotal(groups.length, 'categoria', 'categorias')}</span>
+        </div>
       </>}
     </>}
   </section>;

@@ -1,35 +1,39 @@
 .categories-settings {
   min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .categories-intake-shell {
   min-width: 0;
+  width: 100%;
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 
 .categories-return-btn {
   width: auto;
-  min-height: 44px;
-  padding: 10px 18px;
+  min-height: 40px;
+  padding: 8px 16px;
   border-radius: 10px;
-  background: linear-gradient(180deg, #102e44 0%, #0b2133 100%);
-  border-color: #0b2133;
+  background: #112236;
+  border-color: #112236;
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
-  box-shadow: 0 6px 16px -8px rgba(11, 33, 51, 0.45);
 }
 
 .categories-return-btn:hover:not(:disabled) {
-  background: linear-gradient(180deg, #173d59 0%, #102e44 100%);
-  border-color: #102e44;
+  background: #1b3452;
+  border-color: #1b3452;
 }
 
 .categories-intake-selector-bar {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px;
   align-items: end;
 }
 
@@ -38,14 +42,13 @@
 }
 
 .categories-intake-selector-bar .team-field select {
-  min-height: 46px;
-  font-size: 15px;
+  min-height: 44px;
+  font-size: 14.5px;
   font-weight: 500;
   background: #ffffff;
-  border: 1px solid #cbd7e2;
-  border-radius: 10px;
-  color: #0e293e;
-  box-shadow: 0 2px 6px -4px rgba(14, 41, 62, 0.14);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  color: #0f172a;
 }
 
 .categories-intake-lock-note {
@@ -57,11 +60,11 @@
 }
 
 .categories-settings form {
-  border: 1px solid #d6e0ea;
+  border: 1px solid #e2e8f0;
   border-radius: 16px;
-  padding: 24px;
+  padding: 20px;
   background: #ffffff;
-  box-shadow: 0 10px 26px -16px rgba(14, 41, 62, 0.16);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   max-width: 760px;
 }
 
@@ -75,11 +78,12 @@
 }
 
 .categories-settings h2 {
+  font-family: 'Titillium Web', var(--jn-font-display, system-ui, sans-serif);
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: #0e293e;
-  margin: 0 0 14px;
+  color: #0f172a;
+  margin: 0 0 12px;
 }
 
 .categories-settings .team-field {
@@ -89,29 +93,29 @@
 .categories-settings .team-field input,
 .categories-settings .team-field select {
   min-height: 44px;
-  font-size: 16px;
+  font-size: 15px;
   border-radius: 10px;
-  border-color: #cbd7e2;
+  border-color: #cbd5e1;
 }
 
 .categories-settings .customer-list {
   display: grid;
   gap: 10px;
-  margin-top: 12px;
+  margin: 0;
 }
 
 .categories-settings .customer-list > li {
   background: #ffffff;
-  border: 1px solid #dce5ee;
-  border-radius: 14px;
-  padding: 16px 18px;
-  box-shadow: 0 4px 14px -10px rgba(14, 41, 62, 0.14);
-  transition: border-color 160ms var(--jn-ease, ease), box-shadow 160ms var(--jn-ease, ease);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
 
 .categories-settings .customer-list > li:hover {
-  border-color: #bcccd9;
-  box-shadow: 0 10px 24px -14px rgba(14, 41, 62, 0.18);
+  border-color: #c5963a;
+  background: #f8fafc;
 }
 
 .categories-settings .customer-list li > div:first-child {
@@ -125,7 +129,7 @@
   list-style: none;
   margin: 4px 0 0;
   padding: 6px 0 6px 12px;
-  border-inline-start: 2px solid #d5e0ea;
+  border-inline-start: 2px solid #cbd5e1;
 }
 
 .categories-settings .category-folders li {
@@ -141,7 +145,7 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  margin: 0 0 14px;
+  margin: 0;
 }
 
 .categories-actions .primary-button {
@@ -159,21 +163,21 @@
 .categories-settings .customer-list .categories-actions button {
   min-width: 44px;
   min-height: 44px;
-  border: 1px solid #e0e8f0;
+  border: 1px solid #e2e8f0;
   background: #f8fafc;
   border-radius: 10px;
 }
 
 .categories-settings .customer-list .categories-actions button:hover:not(:disabled) {
-  background: #edf3f8;
-  border-color: #bfd0df;
+  background: #f1f5f9;
+  border-color: #c5963a;
 }
 
 .category-folder-disclosure > summary {
   cursor: pointer;
   min-height: 44px;
   align-content: center;
-  color: #0e293e;
+  color: #112236;
   font-weight: 600;
   font-size: 13px;
   width: fit-content;
@@ -184,24 +188,30 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
+
   .categories-intake-selector-bar .team-field select {
     font-size: 16px;
-  }
-  .categories-return-btn {
-    width: auto;
   }
 }
 
 @media (max-width: 600px) {
   .categories-settings form {
-    padding: 16px;
-    border-radius: 14px;
-  }
-  .categories-settings .customer-list > li {
     padding: 14px;
+    border-radius: 12px;
   }
+
+  .categories-settings .team-field input,
+  .categories-settings .team-field select {
+    font-size: 16px;
+  }
+
+  .categories-settings .customer-list > li {
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+
   .categories-return-btn {
-    padding: 9px 14px;
+    padding: 8px 12px;
     font-size: 12.5px;
   }
 }

@@ -536,9 +536,9 @@ export function PaymentProvidersSettings({
                   >
                     <option value="">
                       {cashConfigStatus === 'loading'
-                        ? 'Carregando contas financeiras...'
+                        ? 'Consultando contas financeiras'
                         : cashConfigStatus === 'error'
-                          ? 'Falha ao carregar contas financeiras'
+                          ? 'Falha ao consultar contas financeiras'
                           : cashConfigStatus === 'forbidden'
                             ? 'Sem permissão para consultar contas'
                             : receivingAccounts.length > 0
