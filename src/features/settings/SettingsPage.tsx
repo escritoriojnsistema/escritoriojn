@@ -8,7 +8,6 @@ import {
   History,
   Landmark,
   Layers3,
-  Package,
   Shield,
   ShieldCheck,
   Smartphone,
@@ -21,10 +20,9 @@ import { paths } from '../../app/routes';
 import { CategoriesSettings } from './CategoriesSettings';
 import { LegalSettings } from './LegalSettings';
 import { InfoTrigger } from '../privacy/InfoTrigger';
-import { OperationsSettings } from './OperationsSettings';
 import { AccessSettings } from './AccessSettings';
-import { ImportSettings } from './ImportSettings';
 import { PaymentProvidersSettings } from './PaymentProvidersSettings';
+import { SecurityBackupSettings } from './SecurityBackupSettings';
 import {
   buildSettingsHubItems,
   isSettingsSectionAllowed,
@@ -37,9 +35,8 @@ import {
 import '../team/team.css';
 import './settings.css';
 
-const MODULE_ICONS: Record<SettingsIconKey, typeof Package> = {
-  imports: Package,
-  operations: ShieldCheck,
+const MODULE_ICONS: Record<SettingsIconKey, typeof ShieldCheck> = {
+  securityBackup: ShieldCheck,
   privacy: Shield,
   legal: Shield,
   audit: History,
@@ -66,7 +63,6 @@ export default function SettingsPage({
       : '',
   );
   const [busy, setBusy] = useState(false);
-  const [actions, setActions] = useState<ReactNode>();
   const [headerAction, setHeaderAction] = useState<ReactNode>();
 
   const { scoped, eligible } = resolveEligibleSettingsContexts(
@@ -99,7 +95,6 @@ export default function SettingsPage({
       client={client}
       busy={busy}
       viewportLock
-      contextActions={actions}
     >
       <div
         className={`settings-main is-viewport-screen${
@@ -194,15 +189,8 @@ export default function SettingsPage({
                 office={context.office_id}
                 onPendingChange={setBusy}
               />
-            ) : section === 'imports' ? (
-              <ImportSettings
-                key={context.office_id}
-                office={context.office_id}
-                onPendingChange={setBusy}
-                onActionsChange={setActions}
-              />
-            ) : section === 'operations' ? (
-              <OperationsSettings
+            ) : section === 'securityBackup' ? (
+              <SecurityBackupSettings
                 key={context.office_id}
                 office={context.office_id}
                 onPendingChange={setBusy}

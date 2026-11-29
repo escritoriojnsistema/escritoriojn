@@ -45,8 +45,7 @@ import { InfoTrigger } from '../privacy/InfoTrigger';
 
 const icons = {
   paymentsConfig: Landmark,
-  imports: Archive,
-  operations: ShieldCheck,
+  securityBackup: ShieldCheck,
   categories: ClipboardList,
   access: Settings,
   privacy: CircleUserRound,

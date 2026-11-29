@@ -1,22 +1,19 @@
-import { importPermissions37 } from '../../../shared/imports37';
 import type { AccessContext } from '../../../shared/access';
 import { paths } from '../../app/routes';
 import { settingsNavigation, type OperationItem } from '../operation/navigation';
 
 export type SettingsSection =
   | 'home'
+  | 'securityBackup'
   | 'categories'
   | 'access'
   | 'privacy'
   | 'legal'
-  | 'operations'
-  | 'imports'
   | 'payments';
 
 export type SettingsIconKey =
+  | 'securityBackup'
   | 'paymentsConfig'
-  | 'imports'
-  | 'operations'
   | 'privacy'
   | 'legal'
   | 'audit'
@@ -32,10 +29,10 @@ export type SettingsHubItem = OperationItem & {
 };
 
 export const SETTINGS_DESCRIPTIONS: Record<SettingsIconKey, string> = {
+  securityBackup:
+    'Blindagem do sistema, backup criptografado no Google Drive e limpeza segura do servidor.',
   paymentsConfig:
     'Bancos, Pix, cartões online, maquininhas e diagnósticos de cobrança.',
-  imports: 'Lotes, rejeições, origem e conferência de saldos iniciais.',
-  operations: 'Limites, responsáveis e preparação para backup e recuperação.',
   privacy: 'Avisos legais e direitos autorais do sistema.',
   legal: 'Consulte os avisos legais e as preferências do navegador.',
   audit: 'Histórico, relatórios e prazo de arquivo.',
@@ -48,9 +45,8 @@ export const SETTINGS_DESCRIPTIONS: Record<SettingsIconKey, string> = {
 
 export const SETTINGS_SECTION_TITLES: Record<SettingsSection, string> = {
   home: 'Configurações',
+  securityBackup: 'Segurança e Backup',
   payments: 'Bancos e Pagamentos',
-  imports: 'Importação',
-  operations: 'Continuidade',
   categories: 'Categorias',
   access: 'Acessos',
   privacy: 'Privacidade',
@@ -58,9 +54,8 @@ export const SETTINGS_SECTION_TITLES: Record<SettingsSection, string> = {
 };
 
 export const SETTINGS_SECTION_PATHS: Partial<Record<SettingsSection, string>> = {
+  securityBackup: paths.settingsSecurityBackup,
   payments: paths.settingsPayments,
-  imports: paths.settingsImports,
-  operations: paths.settingsOperations,
   categories: paths.settingsCategories,
   privacy: paths.settingsPrivacy,
   access: paths.settingsAccess,
@@ -76,16 +71,13 @@ export function resolveEligibleSettingsContexts(
   );
   const eligible = scoped.filter(c => {
     if (section === 'home' || section === 'legal') return true;
+    if (section === 'securityBackup') {
+      return c.role_code === 'owner' && c.permissions.includes('settings.access');
+    }
     if (section === 'privacy') {
       return (
         ['owner', 'admin'].includes(c.role_code) &&
         c.permissions.includes('settings.access')
-      );
-    }
-    if (section === 'imports') {
-      return (
-        c.role_code === 'owner' &&
-        importPermissions37.every(p => c.permissions.includes(p))
       );
     }
     if (section === 'payments') {
@@ -97,12 +89,10 @@ export function resolveEligibleSettingsContexts(
     }
     return (
       c.permissions.includes('settings.access') &&
-      (section === 'operations'
-        ? c.role_code === 'owner'
-        : ['owner', 'admin'].includes(c.role_code) &&
-          c.permissions.includes(
-            section === 'categories' ? 'categories.manage' : 'access.manage',
-          ))
+      ['owner', 'admin'].includes(c.role_code) &&
+      c.permissions.includes(
+        section === 'categories' ? 'categories.manage' : 'access.manage',
+      )
     );
   });
   return { scoped, eligible };
@@ -140,6 +130,9 @@ export function settingsSectionDescription(
     return client
       ? 'Dados e preferências da sua conta.'
       : 'Organização, pessoas e regras do escritório.';
+  }
+  if (section === 'securityBackup') {
+    return 'Proteção completa do sistema, backup verificado no Google Drive e limpeza segura.';
   }
   if (section === 'payments') {
     return 'Contas de recebimento, pagamentos manuais e conexões com provedores.';

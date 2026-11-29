@@ -9,6 +9,10 @@
     {
       "path": "/api/payment-checkout/cron/reconcile",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/security-backup/cron/scheduled",
+      "schedule": "0 3 * * *"
     }
   ],
   "rewrites": [

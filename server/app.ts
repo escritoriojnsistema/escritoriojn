@@ -41,9 +41,12 @@ import { requestDeletionRouter } from './modules/request-deletion/router.js';
 import { paymentCheckoutRouter } from './modules/payment-checkout/router.js';
 import { financialApprovalsRouter } from './modules/financial-approvals/router.js';
 import { paymentProvidersRouter } from './modules/payment-providers/router.js';
+import { securityBackupRouter } from './modules/security-backup/router.js';
+import { apiRateLimitShield, securityHeadersShield } from './security/shield.js';
 
 export const app = express();
 app.disable('x-powered-by');
+app.use(securityHeadersShield);
 app.use((req, res, next) => {
   const publicPwa = /^\/(offline\.html|icons\/(app-192|app-512|apple-touch-icon)\.png)$/.test(req.path);
   if (req.method === 'GET' && req.accepts('html') && !publicPwa && !/^\/(assets|images|src|node_modules|@)/.test(req.path)) {
@@ -54,6 +57,7 @@ app.use((req, res, next) => {
 });
 const api = express.Router();
 api.use(requestTelemetry36);
+api.use(apiRateLimitShield());
 api.use((_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -65,6 +69,7 @@ api.get('/health', (_req, res) => {
 api.use('/categories',categoriesRouter);
 api.use('/operations',operations36Router);
 api.use('/imports',imports37Router);
+api.use('/security-backup',securityBackupRouter);
 api.use('/access-settings',accessSettingsRouter);
 api.use('/request-archives',requestArchivesRouter);
 api.use('/auth',authRouter);

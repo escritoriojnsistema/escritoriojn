@@ -57,8 +57,9 @@ export default function OperationalRoutes({operationKey}:{operationKey:string}){
     <Route path={paths.clientSettings} element={<SettingsPage key={`client-settings:${operationKey}`} client/>} />
     <Route path={paths.settings} element={<SettingsPage key={`settings:${operationKey}`}/>} />
     <Route path={paths.settingsPayments} element={<SettingsPage key={`payments-settings:${operationKey}`} section="payments"/>} />
-    <Route path={paths.settingsImports} element={<SettingsPage key={`imports:${operationKey}`} section="imports"/>} />
-    <Route path={paths.settingsOperations} element={<SettingsPage key={`operations:${operationKey}`} section="operations"/>} />
+    <Route path={paths.settingsSecurityBackup} element={<SettingsPage key={`security-backup:${operationKey}`} section="securityBackup"/>} />
+    <Route path={paths.settingsImports} element={<Navigate replace to={paths.settingsSecurityBackup} />} />
+    <Route path={paths.settingsOperations} element={<Navigate replace to={paths.settingsSecurityBackup} />} />
     <Route path={paths.settingsCategories} element={<SettingsPage key={`categories:${operationKey}`} section="categories"/>} />
     <Route path={paths.settingsPrivacy} element={<SettingsPage key={`privacy-settings:${operationKey}`} section="privacy"/>} />
     <Route path={paths.settingsAccess} element={<SettingsPage key={`access-settings:${operationKey}`} section="access"/>} />

@@ -1,0 +1,678 @@
+/* Unified Segurança e Backup — Single-Screen Fit (Desktop & Mobile) */
+.sb-root {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.sb-body {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px;
+}
+
+/* KPI Strip */
+.sb-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sb-kpi-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sb-kpi-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sb-kpi-value {
+  font-family: 'Titillium Web', var(--jn-font-display, system-ui, sans-serif);
+  font-size: 24px;
+  line-height: 28px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-kpi-value.is-good {
+  color: #166534;
+}
+
+.sb-kpi-value.is-warn {
+  color: #92400e;
+}
+
+.sb-kpi-value.is-danger {
+  color: #991b1b;
+}
+
+.sb-kpi-sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: #475569;
+}
+
+/* Two-Column Workspace Cards */
+.sb-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.sb-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sb-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sb-card-head h2 {
+  font-family: 'Titillium Web', var(--jn-font-display, system-ui, sans-serif);
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sb-card-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: #475569;
+}
+
+/* Posture Checklist & Alert Rows */
+.sb-check-list,
+.sb-event-list,
+.sb-backup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sb-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.sb-check-dot {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+}
+
+.sb-check-dot.is-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.sb-check-dot.is-warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.sb-check-dot.is-critical {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sb-check-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sb-check-copy strong {
+  font-size: 13.5px;
+  line-height: 18px;
+  color: #0f172a;
+}
+
+.sb-check-copy span {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: #475569;
+}
+
+.sb-event-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.sb-event-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sb-event-main strong {
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.sb-event-main small {
+  font-size: 11.5px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-tag {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.sb-tag.is-ok,
+.sb-tag.is-info {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.sb-tag.is-verified {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.sb-tag.is-warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.sb-tag.is-critical,
+.sb-tag.is-failed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* Official Google Sign-In Material Button */
+.gsi-material-button {
+  -moz-user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  background-color: #ffffff;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  box-sizing: border-box;
+  color: #1f1f1f;
+  cursor: pointer;
+  font-family: 'Roboto', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  height: 44px;
+  letter-spacing: 0.25px;
+  outline: none;
+  overflow: hidden;
+  padding: 0 14px;
+  position: relative;
+  text-align: center;
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.gsi-material-button:hover:not(:disabled) {
+  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+  background-color: #f8fafc;
+}
+
+.gsi-material-button:focus-visible {
+  outline: 2px solid #112236;
+  outline-offset: 2px;
+}
+
+.gsi-material-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.gsi-material-button-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Drive Connection Banner */
+.sb-drive-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+.sb-drive-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sb-drive-info strong {
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.sb-drive-info small {
+  font-size: 12.5px;
+  color: #475569;
+  word-break: break-word;
+}
+
+.sb-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sb-actions-row .primary-button,
+.sb-actions-row .secondary-button,
+.sb-actions-row .team-text-button {
+  width: auto;
+  margin: 0;
+  min-height: 44px;
+}
+
+/* Quota Meter */
+.sb-quota-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.sb-quota-fill {
+  height: 100%;
+  background: #112236;
+  border-radius: 999px;
+}
+
+/* Backup History Rows */
+.sb-backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.sb-backup-meta {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sb-backup-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sb-backup-title strong {
+  font-size: 13.5px;
+  color: #0f172a;
+  word-break: break-all;
+}
+
+.sb-backup-sub {
+  font-size: 12px;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: #334155;
+  background: #f1f5f9;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+/* Cleanup Protection Banner & Category Selection */
+.sb-protect-banner {
+  padding: 12px 14px;
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sb-protect-banner strong {
+  font-size: 13.5px;
+  color: #166534;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sb-protect-list {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+  font-size: 12.5px;
+  color: #14532d;
+}
+
+.sb-protect-list li::before {
+  content: '✓ ';
+  font-weight: 700;
+  color: #166534;
+}
+
+.sb-root .settings-tabs button:not([aria-selected='true']) {
+  border-bottom-color: transparent;
+}
+
+.sb-cleanup-cat {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.sb-cleanup-cat:hover {
+  border-color: #c5963a;
+}
+
+.sb-cleanup-cat input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  margin-top: 2px;
+  accent-color: #112236;
+}
+
+.sb-cleanup-cat-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sb-cleanup-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sb-cleanup-cat-head strong {
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.sb-cleanup-cat-body span {
+  font-size: 12px;
+  color: #475569;
+}
+
+.sb-cleanup-cat-body small {
+  font-size: 11.5px;
+  color: #166534;
+  font-weight: 600;
+}
+
+/* Policy Form Grid */
+.sb-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.sb-policy-wide {
+  grid-column: 1 / -1;
+}
+
+.sb-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+  font-size: 13px;
+  color: #0f172a;
+  cursor: pointer;
+}
+
+.sb-toggle-row input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  accent-color: #112236;
+}
+
+/* Explicit Confirmation Dialog Modal */
+.sb-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.56);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.sb-modal-card {
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sb-modal-card h2 {
+  font-family: 'Titillium Web', var(--jn-font-display, system-ui, sans-serif);
+  margin: 0;
+  font-size: 20px;
+  color: #0f172a;
+}
+
+.sb-modal-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.sb-modal-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: #0f172a;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sb-danger-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #991b1b;
+  border-radius: 10px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.sb-danger-button:hover:not(:disabled) {
+  background: #991b1b;
+}
+
+.sb-danger-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sb-empty {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #475569;
+  background: #f8fafc;
+}
+
+@media (max-width: 900px), (hover: none) and (pointer: coarse) and (max-width: 1200px) {
+  .sb-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sb-split-grid,
+  .sb-protect-list,
+  .sb-policy-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sb-card {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .sb-kpi-card {
+    padding: 10px 12px;
+  }
+
+  .sb-kpi-value {
+    font-size: 20px;
+    line-height: 24px;
+  }
+
+  .sb-actions-row .primary-button,
+  .sb-actions-row .secondary-button,
+  .sb-actions-row .gsi-material-button,
+  .sb-actions-row .sb-danger-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .sb-root .settings-tabs {
+    gap: 2px;
+  }
+
+  .sb-root .settings-tabs button {
+    padding: 8px 7px;
+    font-size: 12px;
+  }
+}
