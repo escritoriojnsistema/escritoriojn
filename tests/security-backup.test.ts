@@ -113,3 +113,20 @@ test('formatBytesPtBr formats zero and human-readable units cleanly', () => {
   assert.equal(formatBytesPtBr(0), '0 B');
   assert.equal(formatBytesPtBr(1536), '1,5 KB');
 });
+
+test('Google Drive integration uses pure Google OAuth + Supabase with zero Firebase', async () => {
+  const { readFileSync } = await import('node:fs');
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  assert.equal(pkg.dependencies?.firebase, undefined);
+  assert.equal(pkg.devDependencies?.firebase, undefined);
+
+  const authSource = readFileSync('src/features/settings/googleDriveAuth.ts', 'utf8');
+  assert.equal(/firebase/i.test(authSource), false);
+  assert.ok(authSource.includes('https://www.googleapis.com/auth/drive.file'));
+  assert.ok(authSource.includes('https://accounts.google.com/gsi/client'));
+  assert.ok(authSource.includes('VITE_GOOGLE_DRIVE_CLIENT_ID'));
+});
+

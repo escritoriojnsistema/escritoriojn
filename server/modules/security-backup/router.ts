@@ -152,15 +152,14 @@ function timingSafeSecretMatch(provided: string, expected: string): boolean {
 }
 
 // Vercel Cron / Scheduled health ping (verified strictly via server-side secret)
-securityBackupRouter.post('/cron/scheduled', (req, res) => {
-  // Vercel Cron injeta `Authorization: Bearer $CRON_SECRET` automaticamente.
-  // O segredo dedicado permite disparo manual sem rotacionar o valor da plataforma.
-  const acceptedSecrets = [process.env.SECURITY_BACKUP_CRON_SECRET, process.env.CRON_SECRET]
-    .map(value => value?.trim())
-    .filter((value): value is string => Boolean(value));
+function handleScheduledCron(req: Request, res: Response) {
+  const expected =
+    process.env.SECURITY_BACKUP_CRON_SECRET?.trim() ||
+    process.env.CRON_SECRET?.trim() ||
+    '';
   const authHeader = req.get('authorization') ?? '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (acceptedSecrets.length === 0 || !acceptedSecrets.some(secret => timingSafeSecretMatch(bearer, secret))) {
+  if (!expected || !timingSafeSecretMatch(bearer, expected)) {
     errorResponse(res, 401, 'CRON_UNAUTHORIZED', 'Acesso não autorizado.');
     return;
   }
@@ -172,7 +171,10 @@ securityBackupRouter.post('/cron/scheduled', (req, res) => {
       encryption_configured: isBackupEncryptionConfigured(),
     },
   });
-});
+}
+
+securityBackupRouter.get('/cron/scheduled', handleScheduledCron);
+securityBackupRouter.post('/cron/scheduled', handleScheduledCron);
 
 securityBackupRouter.use(async (req, res, next) => {
   const auth = await authenticatedClient(req, res);
