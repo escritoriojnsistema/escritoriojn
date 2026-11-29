@@ -16,3 +16,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# segredos locais de backup (nunca versionar)
+.secrets
