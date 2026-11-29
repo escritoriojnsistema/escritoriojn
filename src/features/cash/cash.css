@@ -1119,9 +1119,6 @@
   font-size: 15px;
 }
 
-.cash-payments .team-pagination {
-  flex-wrap: wrap;
-}
 
 .cash-payments button {
   white-space: normal;
@@ -1151,9 +1148,6 @@
   border-top: 0;
 }
 
-.cash-charge-picker > .team-pagination {
-  margin-block: 0;
-}
 
 .cash-add-charge {
   min-height: 44px;
@@ -1238,10 +1232,6 @@
   margin-block: 6px;
 }
 
-.cash-correction-picker .team-pagination {
-  margin-block: 2px;
-  flex-wrap: wrap;
-}
 
 .cash-correction-source {
   display: flex;
@@ -2164,12 +2154,13 @@
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 10px;
+  margin: 6px 0 8px;
 }
 
-.jn-config-header-row > div {
-  flex: 1 1 260px;
+.jn-config-header-row > p {
+  flex: 1 1 240px;
+  margin: 0;
   min-width: 0;
 }
 
@@ -2179,16 +2170,48 @@
   white-space: nowrap;
 }
 
-.jn-config-header-row h3 {
+.jn-config-section > details {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.jn-config-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+  list-style: none;
+  color: #0f172a;
+}
+
+.jn-config-summary::-webkit-details-marker {
+  display: none;
+}
+
+.jn-config-summary::after {
+  content: '⌄';
+  margin-left: auto;
+  font-size: 16px;
+  color: #64748b;
+  transition: transform 150ms ease;
+}
+
+.jn-config-section > details[open] > .jn-config-summary::after {
+  content: '⌃';
+}
+
+.jn-config-summary h3 {
   margin: 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--jn-navy, #103248);
+  color: #0f172a;
 }
 
-.jn-config-section > details {
-  border-top: 1px solid var(--jn-border, #dbe3e8);
-  padding-top: 6px;
+.jn-config-inactive-note {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
 }
 
 /* Card 1: Informar pagamento manualmente & Return Banner */
@@ -2421,3 +2444,291 @@
     justify-content: center;
   }
 }
+
+/* Unified Caixa Inner Screens (Configuration, Statement, Payments, Corrections, Closures, Receipt, Approvals, Expenses) */
+.cash-btn-primary.is-compact {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+
+.cash-configuration,
+.cash-statement,
+.cash-config-sections,
+.expense-main.is-embedded,
+.jn-approvals-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cash-configuration .jn-config-status-bar,
+.cash-configuration .jn-config-section,
+.cash-configuration .cash-config-editor,
+.cash-statement .cash-panel-card,
+.cash-closure-panel,
+.expense-session,
+.expense-editor,
+.payment-receipt,
+.receipt-view {
+  margin: 0;
+  max-width: none;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 12px 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.cash-config-filter-bar .team-field {
+  max-width: 380px;
+}
+
+.cash-config-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cash-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px !important;
+}
+
+.cash-statement-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cash-statement-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cash-statement-title-row h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cash-status-pill,
+.cash-expense-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cash-status-pill.is-open,
+.cash-expense-status.is-paid {
+  background: #edf5f0;
+  color: #15803d;
+}
+
+.cash-status-pill.is-closed {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.cash-expense-status.is-pending {
+  background: #fbf6ed;
+  color: #7d5318;
+}
+
+.cash-expense-status.is-approved {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.cash-statement .finance-totals {
+  padding: 0;
+  border-block: 0;
+}
+
+.cash-inline-note {
+  margin: 0;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.cash-payments {
+  border-top: 0;
+  margin-block: 0;
+}
+
+.cash-payments-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.cash-payments-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cash-payments h3,
+.cash-ledger-card h3,
+.expense-list-card h2,
+.jn-approvals-head-card h2,
+.jn-approvals-list-card h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.cash-payments .cash-payment-editor {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  margin: 0;
+}
+
+.cash-ledger-card .finance-ledger,
+.cash-payments .cash-payment-history,
+.expense-list-card .finance-ledger,
+.jn-approvals-list-card .finance-ledger,
+.cash-closure-panel .closure-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 380px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cash-ledger-card .finance-ledger > li,
+.cash-payments .cash-payment-history > li,
+.expense-list-card .finance-ledger > li,
+.jn-approvals-list-card .finance-ledger > li,
+.cash-closure-panel .closure-history > li {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.cash-ledger-card .finance-ledger > li:hover,
+.cash-payments .cash-payment-history > li:hover,
+.expense-list-card .finance-ledger > li:hover,
+.jn-approvals-list-card .finance-ledger > li:hover {
+  background: #f8fafc;
+}
+
+.cash-payment-history .cash-payment-reference summary,
+.finance-ledger details summary {
+  min-height: 32px;
+}
+
+.expense-subtoolbar {
+  margin-bottom: 0;
+}
+
+.jn-approvals-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.receipt-view .payment-receipt {
+  margin-top: 8px;
+  border-color: #cbd5e1;
+}
+
+.cash-main .team-field textarea {
+  border-color: #e2e8f0;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.cash-main .team-field textarea:focus {
+  border-color: #112236;
+  box-shadow: 0 0 0 2px rgba(17, 34, 54, 0.16);
+}
+
+@media (max-width: 900px) {
+  .cash-configuration,
+  .cash-statement,
+  .cash-config-sections,
+  .expense-main.is-embedded,
+  .jn-approvals-panel {
+    gap: 6px;
+  }
+
+  .cash-configuration .jn-config-status-bar,
+  .cash-configuration .jn-config-section,
+  .cash-configuration .cash-config-editor,
+  .cash-statement .cash-panel-card,
+  .cash-closure-panel,
+  .expense-session,
+  .expense-editor,
+  .payment-receipt,
+  .receipt-view {
+    padding: 9px 11px;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .cash-config-filter-bar .team-field {
+    max-width: none;
+  }
+
+  .cash-config-list {
+    max-height: 220px;
+  }
+
+  .cash-ledger-card .finance-ledger,
+  .cash-payments .cash-payment-history,
+  .expense-list-card .finance-ledger,
+  .jn-approvals-list-card .finance-ledger,
+  .cash-closure-panel .closure-history {
+    max-height: 300px;
+  }
+
+  .jn-approvals-filters {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .cash-payments-header .account-actions,
+  .cash-statement .account-actions,
+  .expense-editor .account-actions {
+    gap: 6px;
+  }
+
+  .cash-main .team-field textarea {
+    font-size: 16px;
+  }
+}
+

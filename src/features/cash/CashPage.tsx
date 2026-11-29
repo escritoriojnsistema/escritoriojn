@@ -198,7 +198,6 @@ function CashWorkspace({
   const [scope, setScope] = useState<'own' | 'all'>(() =>
     navState?.tab === 'all' ? 'all' : 'own',
   );
-  const [configPage, setConfigPage] = useState(1);
   const [unitFilter, setUnitFilter] = useState<string | null>(
     navState?.office_id === office
       ? (navState.configuration_unit_id ?? null)
@@ -219,7 +218,6 @@ function CashWorkspace({
     setCashSetup(paymentContext?.configuration_editor);
     setPaymentSessionId('');
     if (navState?.office_id === office && navState.configuration_unit_id) {
-      setConfigPage(1);
       setUnitFilter(navState.configuration_unit_id);
     }
   }, [
@@ -231,10 +229,6 @@ function CashWorkspace({
     paymentContext,
     resolveInitialTab,
   ]);
-
-  const [size, setSize] = useState<3 | 5>(() =>
-    matchMedia('(max-width:900px)').matches ? 3 : 5,
-  );
   const [accumulated, setAccumulated] = useState<AccumulatedCashDashboard>();
   const [configuration, setConfiguration] = useState<CashConfiguration>();
   const [openingOptions, setOpeningOptions] = useState<CashConfiguration>();
@@ -267,13 +261,6 @@ function CashWorkspace({
       configRead.current?.abort();
       referencesRead.current?.abort();
     };
-  }, []);
-
-  useEffect(() => {
-    const m = matchMedia('(max-width:900px)');
-    const resize = () => setSize(m.matches ? 3 : 5);
-    m.addEventListener('change', resize);
-    return () => m.removeEventListener('change', resize);
   }, []);
 
   useEffect(() => {
@@ -496,8 +483,7 @@ function CashWorkspace({
     const controller = new AbortController();
     configRead.current = controller;
     setConfigReading(true);
-    void cashApi
-      .configuration(office, configPage, unitFilter, controller.signal)
+    void loadAllCashConfigurationPages(office, unitFilter, controller.signal)
       .then(value => {
         if (controller.signal.aborted) return;
         setConfiguration(value);
@@ -514,7 +500,7 @@ function CashWorkspace({
         if (!controller.signal.aborted) setConfigReading(false);
       });
     return () => controller.abort();
-  }, [office, tab, configPage, unitFilter, revision, blocked, fail, mayCash]);
+  }, [office, tab, unitFilter, revision, blocked, fail, mayCash]);
 
   useEffect(() => {
     const refresh = () => {
@@ -1082,18 +1068,12 @@ function CashWorkspace({
                     references={openingOptions}
                     sessions={data?.sessions ?? []}
                     busy={busy || referencesReading || configReading}
-                    size={size}
                     onSave={configure}
                     onClear={() => {
                       setIssues({});
                       setFeedback('');
                     }}
-                    onPage={setConfigPage}
-                    onUnit={id => {
-                      setUnitFilter(id);
-                      setConfigPage(1);
-                    }}
-                    pending={configReading}
+                    onUnit={id => setUnitFilter(id)}
                     onGoOpenCash={() => changeTab('own')}
                   />
                 )
@@ -1159,7 +1139,6 @@ function CashWorkspace({
                                     disabled={controlsBusy}
                                     onClick={() => {
                                       setUnitFilter(null);
-                                      setConfigPage(1);
                                       setCashSetup('payment_method');
                                       changeTab('configuration');
                                     }}
@@ -1174,7 +1153,6 @@ function CashWorkspace({
                                       disabled={controlsBusy}
                                       onClick={() => {
                                         setUnitFilter(null);
-                                        setConfigPage(1);
                                         setCashSetup('account');
                                         changeTab('configuration');
                                       }}
@@ -1279,7 +1257,6 @@ function CashWorkspace({
                       paymentMethod={paymentMethod}
                       canManage={canManage}
                       onConfigure={id => {
-                        setConfigPage(1);
                         setUnitFilter(id ?? null);
                         setCashSetup(undefined);
                         changeTab('configuration');
