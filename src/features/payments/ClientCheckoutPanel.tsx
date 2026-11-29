@@ -77,11 +77,11 @@ export function ClientCheckoutPanel({
     return () => controller.abort();
   }, [office, chargeId]);
 
-  const effectiveBalance = summary?.charge.balance_cents || balanceCents;
-  const effectiveOriginal = summary?.charge.original_cents || dueCents;
-  const approvedDiscount = summary?.charge.approved_discount_cents ?? 0;
-  const authorizedSurcharge = summary?.charge.authorized_surcharge_cents ?? 0;
-  const effectiveFinal = summary?.charge.final_cents || dueCents;
+  const effectiveBalance = summary?.charge?.balance_cents ?? balanceCents;
+  const effectiveOriginal = summary?.charge?.original_cents || dueCents;
+  const approvedDiscount = summary?.charge?.approved_discount_cents ?? 0;
+  const authorizedSurcharge = summary?.charge?.authorized_surcharge_cents ?? 0;
+  const effectiveFinal = summary?.charge?.final_cents || dueCents;
   const effectiveState = activeIntent?.state ?? summary?.payment_state ?? (balanceCents === 0 ? 'confirmed' : 'provider_unconfigured');
   const providerConfigured = Boolean(summary?.provider_configured);
   const availableMethods = summary?.available_methods ?? [];
@@ -160,7 +160,7 @@ export function ClientCheckoutPanel({
       <div className="jn-checkout-header">
         <div>
           <h3>Resumo e pagamento · {protocol}</h3>
-          <p className="customer-note">{summary?.charge.service_summary || services.join(' · ')}</p>
+          <p className="customer-note">{summary?.charge?.service_summary || services.join(' · ')}</p>
         </div>
         <span className={`jn-payment-state jn-state-${effectiveState}`}>
           {clientPaymentStateLabels[effectiveState]}
@@ -186,7 +186,7 @@ export function ClientCheckoutPanel({
         </div>
         <div>
           <dt>Já aplicado</dt>
-          <dd>{cashMoney(summary?.charge.paid_cents ?? paidCents)}</dd>
+          <dd>{cashMoney(summary?.charge?.paid_cents ?? paidCents)}</dd>
         </div>
         <div>
           <dt>Saldo restante</dt>
@@ -194,7 +194,7 @@ export function ClientCheckoutPanel({
         </div>
       </dl>
 
-      {summary?.charge.installments && summary.charge.installments.length > 0 && (
+      {summary?.charge?.installments && summary.charge.installments.length > 0 && (
         <div className="jn-installments-block" aria-label="Parcelas e vencimentos da cobrança">
           <h4 className="jn-installments-title">Parcelas e vencimentos</h4>
           <ul className="jn-installments-list">
@@ -211,7 +211,7 @@ export function ClientCheckoutPanel({
         </div>
       )}
 
-      {summary?.charge.receipt && (
+      {summary?.charge?.receipt && (
         <div className="jn-receipt-banner" role="status">
           <strong>Comprovante / Recibo #{summary.charge.receipt.number}</strong>
           <span>
