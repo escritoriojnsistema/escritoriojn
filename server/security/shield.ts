@@ -76,7 +76,7 @@ export function hasSuspiciousPayload(value: unknown, depth = 0): boolean {
  */
 export function securityHeadersShield(req: Request, res: Response, next: NextFunction) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   const forwardedProto = req.get('x-forwarded-proto');

@@ -51,7 +51,7 @@ app.use((req, res, next) => {
   const publicPwa = /^\/(offline\.html|icons\/(app-192|app-512|apple-touch-icon)\.png)$/.test(req.path);
   if (req.method === 'GET' && req.accepts('html') && !publicPwa && !/^\/(assets|images|src|node_modules|@)/.test(req.path)) {
     res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   }
   next();
 });

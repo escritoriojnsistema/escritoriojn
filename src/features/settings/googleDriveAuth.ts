@@ -102,7 +102,7 @@ function loadGoogleIdentityScript(): Promise<void> {
     script.src = GIS_SCRIPT_URL;
     script.async = true;
     script.defer = true;
-    script.referrerPolicy = 'no-referrer';
+    script.referrerPolicy = 'strict-origin-when-cross-origin';
     script.onload = () => resolve();
     script.onerror = () => {
       gisScriptPromise = null;
@@ -137,39 +137,10 @@ export function isGoogleDriveClientConfigured(): boolean {
 
 /**
  * Connects Google Drive directly with Supabase session binding via Google Identity Services OAuth 2.0.
- * 1) Reuses an active Supabase Google provider token if present with Drive access.
- * 2) Otherwise opens Google Identity Services OAuth 2.0 consent popup scoped strictly to drive.file.
+ * Always opens Google's account picker and consent flow scoped strictly to drive.file.
  */
 export async function connectGoogleDrive(): Promise<DriveAuthSession> {
   bindSupabaseSignOutCleanup();
-
-  // Optional fast-path: if the active Supabase Auth session already carries a Google provider token
-  if (supabase) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const provider = data.session?.user?.app_metadata?.provider;
-      const providerToken = data.session?.provider_token;
-      if (provider === 'google' && typeof providerToken === 'string' && providerToken.length > 20) {
-        const expiresAt = data.session?.expires_at
-          ? data.session.expires_at * 1000 - 60_000
-          : Date.now() + 50 * 60_000;
-        if (expiresAt > Date.now()) {
-          memorySession = {
-            accessToken: providerToken,
-            email: data.session?.user?.email ?? null,
-            displayName:
-              (data.session?.user?.user_metadata?.full_name as string | undefined) ?? null,
-            connectedAt: new Date().toISOString(),
-            expiresAt,
-            source: 'supabase_google',
-          };
-          return memorySession;
-        }
-      }
-    } catch {
-      // Fall through to Google Identity Services OAuth popup
-    }
-  }
 
   const clientId = configuredGoogleClientId();
   if (!clientId) {
@@ -195,7 +166,7 @@ export async function connectGoogleDrive(): Promise<DriveAuthSession> {
     const client = oauth2.initTokenClient({
       client_id: clientId,
       scope: GOOGLE_DRIVE_FILE_SCOPE,
-      prompt: 'select_account',
+      prompt: 'select_account consent',
       callback: resp => {
         if (resp.error) {
           finish(() =>
@@ -236,7 +207,7 @@ export async function connectGoogleDrive(): Promise<DriveAuthSession> {
       },
     });
 
-    client.requestAccessToken({ prompt: 'select_account' });
+    client.requestAccessToken({ prompt: 'select_account consent' });
   });
 
   const expiresInSec = Math.max(300, Number(tokenResp.expires_in) || 3600);
