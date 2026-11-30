@@ -33,6 +33,6 @@ export async function authenticatedClient(req: Request, res: Response) {
       errorResponse(res,unavailable?503:401,unavailable?'AUTH_UNAVAILABLE':'AUTH_REQUIRED',
         unavailable?'Não foi possível verificar o acesso. Tente novamente.':'Entre novamente para continuar.');return null;
     }
-    return {client,token,url:url!,key:key!,userId:data.user.id};
+    return {client,token,url:url!,key:key!,userId:data.user.id,email:data.user.email??null};
   } catch {errorResponse(res,503,'AUTH_UNAVAILABLE','Não foi possível verificar o acesso. Tente novamente.');return null;}
 }

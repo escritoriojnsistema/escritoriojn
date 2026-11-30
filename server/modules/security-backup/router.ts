@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
 import { Router, json, type Request, type Response } from 'express';
 import {
   computeSecurityPosture,
@@ -21,17 +22,12 @@ import {
 } from '../../security/shield.js';
 import {
   isBackupEncryptionConfigured,
-  packBackupForDrive,
+  packBackupForVault,
+  packBackupWithPassword,
+  unpackBackupFromVault,
+  unpackBackupWithPassword,
   type BackupSnapshotPayload,
 } from './cryptoBackup.js';
-import {
-  deleteDriveBackupFile,
-  ensureDriveBackupFolder,
-  GoogleDriveError,
-  inspectDriveConnection,
-  uploadAndVerifyDriveBackup,
-  verifyDriveFileHash,
-} from './googleDrive.js';
 
 export const securityBackupRouter = Router();
 
@@ -46,6 +42,8 @@ type RawRpcState = {
     requests: number;
     files: number;
     declared_file_bytes: number;
+    vault_backup_bytes?: number;
+    vault_backup_count?: number;
     reclaimable_bytes: number;
   };
   alerts: SecurityAlertEvent[];
@@ -56,10 +54,129 @@ type RawRpcState = {
   last_verified_backup: BackupRunRecord | null;
 };
 
-function driveTokenFromRequest(req: Request): string | null {
-  const token = req.get('x-google-drive-token')?.trim();
-  if (!token || token.length > 4096 || /\s/.test(token)) return null;
-  return token;
+type VaultArchiveRow = {
+  run_id: string;
+  file_name: string;
+  sha256: string;
+  encrypted: boolean;
+  format: string;
+  archive_base64: string;
+  created_at: string;
+};
+
+const MAX_PASSWORD_FAILURES = 5;
+const PASSWORD_LOCKOUT_MS = 15 * 60_000;
+const passwordFailures = new Map<string, { count: number; resetAt: number }>();
+
+function passwordRateKey(req: Request, userId: string): string {
+  const fwd = req.get('x-forwarded-for')?.split(',')[0]?.trim();
+  const ip = fwd || req.ip || 'unknown';
+  return `${userId}:${ip}`;
+}
+
+function checkPasswordLockout(key: string): boolean {
+  const now = Date.now();
+  const entry = passwordFailures.get(key);
+  if (!entry) return false;
+  if (now >= entry.resetAt) {
+    passwordFailures.delete(key);
+    return false;
+  }
+  return entry.count >= MAX_PASSWORD_FAILURES;
+}
+
+function registerPasswordFailure(key: string): number {
+  const now = Date.now();
+  const prev = passwordFailures.get(key);
+  if (!prev || now >= prev.resetAt) {
+    const next = { count: 1, resetAt: now + PASSWORD_LOCKOUT_MS };
+    passwordFailures.set(key, next);
+    return 1;
+  }
+  prev.count += 1;
+  return prev.count;
+}
+
+function clearPasswordFailure(key: string): void {
+  passwordFailures.delete(key);
+}
+
+/**
+ * Verifies the Super Administrator's own Supabase login password using a completely
+ * ephemeral, non-persisted Supabase Auth client so the caller's session is untouched.
+ */
+async function verifySuperAdminLoginPassword(
+  auth: AuthContext,
+  password: string,
+): Promise<{ ok: true } | { ok: false; status: number; code: string; message: string }> {
+  if (!auth.email) {
+    return {
+      ok: false,
+      status: 422,
+      code: 'ADMIN_EMAIL_MISSING',
+      message: 'Sua conta não possui e-mail de login configurado para confirmar a senha.',
+    };
+  }
+  try {
+    const verifier = createClient(auth.url, auth.key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+      global: {
+        fetch: (input, init) =>
+          fetch(input, {
+            ...init,
+            signal: AbortSignal.any([
+              AbortSignal.timeout(8000),
+              ...(init?.signal ? [init.signal] : []),
+            ]),
+          }),
+      },
+    });
+    const { data, error } = await verifier.auth.signInWithPassword({
+      email: auth.email,
+      password,
+    });
+    if (error) {
+      const unavailable = !error.status || error.status >= 500;
+      if (unavailable) {
+        return {
+          ok: false,
+          status: 503,
+          code: 'AUTH_VERIFY_UNAVAILABLE',
+          message: 'Não foi possível confirmar sua senha agora. Tente novamente.',
+        };
+      }
+      return {
+        ok: false,
+        status: 401,
+        code: 'INVALID_ADMIN_PASSWORD',
+        message: 'Senha incorreta. Informe a mesma senha de login do super administrador.',
+      };
+    }
+    if (!data.user || data.user.id !== auth.userId) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'INVALID_ADMIN_PASSWORD',
+        message: 'Senha incorreta. Informe a mesma senha de login do super administrador.',
+      };
+    }
+    // Discard ephemeral verification session cleanly without affecting caller's JWT
+    if (data.session?.access_token) {
+      await verifier.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      code: 'AUTH_VERIFY_UNAVAILABLE',
+      message: 'Não foi possível confirmar sua senha agora. Tente novamente.',
+    };
+  }
 }
 
 function mapRpcError(res: Response, error: { code?: string; message?: string }, fallback: string) {
@@ -71,7 +188,7 @@ function mapRpcError(res: Response, error: { code?: string; message?: string }, 
       res,
       409,
       'BACKUP_REQUIRED_BEFORE_CLEANUP',
-      'Execute ou confirme um backup verificado no Google Drive antes de limpar o servidor.',
+      'Gere ou confirme um backup verificado no cofre do banco de dados antes de limpar o sistema.',
     );
     return;
   }
@@ -85,11 +202,16 @@ function mapRpcError(res: Response, error: { code?: string; message?: string }, 
     return;
   }
   if (status === 401 || status === 403) {
-    errorResponse(res, status, `SECURITY_BACKUP_${status}`, 'Seu acesso não permite gerenciar segurança e backup.');
+    errorResponse(
+      res,
+      status,
+      `SECURITY_BACKUP_${status}`,
+      'Seu acesso não permite gerenciar segurança e backup.',
+    );
     return;
   }
   if (status === 404) {
-    errorResponse(res, 404, 'SECURITY_BACKUP_NOT_FOUND', 'Registro de backup não encontrado.');
+    errorResponse(res, 404, 'SECURITY_BACKUP_NOT_FOUND', 'Cópia de backup não encontrada no cofre do banco.');
     return;
   }
   if (status === 422) {
@@ -132,6 +254,8 @@ function enrichState(raw: RawRpcState): SecurityBackupState {
       requests: Number(raw.usage?.requests ?? 0),
       files: Number(raw.usage?.files ?? 0),
       declared_file_bytes: Number(raw.usage?.declared_file_bytes ?? 0),
+      vault_backup_bytes: Number(raw.usage?.vault_backup_bytes ?? 0),
+      vault_backup_count: Number(raw.usage?.vault_backup_count ?? 0),
       reclaimable_bytes: Number(raw.usage?.reclaimable_bytes ?? 0),
       encryption_key_configured: encryptionKeyConfigured,
     },
@@ -163,7 +287,7 @@ function handleScheduledCron(req: Request, res: Response) {
     errorResponse(res, 401, 'CRON_UNAUTHORIZED', 'Acesso não autorizado.');
     return;
   }
-  recordSecurityEvent('info', 'backup', 'Verificação agendada da rotina de segurança e backup concluída.');
+  recordSecurityEvent('info', 'backup', 'Verificação agendada da rotina de segurança e cofre do banco concluída.');
   res.json({
     data: {
       status: 'ok',
@@ -183,6 +307,83 @@ securityBackupRouter.use(async (req, res, next) => {
     next();
   }
 });
+
+// Route with larger JSON body limit strictly for verifying an exported .jnbak file
+securityBackupRouter.post(
+  '/backup/verify-export',
+  (req, res, next) => {
+    if (!req.is('application/json')) {
+      errorResponse(res, 415, 'SECURITY_BACKUP_MEDIA', 'Envie um corpo JSON.');
+      return;
+    }
+    next();
+  },
+  json({ limit: '12mb' }),
+  payloadIntegrityShield,
+  async (req, res) => {
+    const b = req.body as Record<string, unknown>;
+    if (
+      Object.keys(req.query).length ||
+      !fields(b, ['office_id', 'password', 'archive_base64']) ||
+      !uuid(b.office_id) ||
+      typeof b.password !== 'string' ||
+      b.password.length < 1 ||
+      b.password.length > 256 ||
+      typeof b.archive_base64 !== 'string' ||
+      b.archive_base64.length < 32
+    ) {
+      errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Selecione um arquivo .jnbak e informe a senha.');
+      return;
+    }
+    const auth = res.locals.secBackupAuth as AuthContext;
+    try {
+      // Confirm caller is authorized Super Admin for this office
+      const { error } = await auth.client.rpc('security_backup_state', { p_office_id: b.office_id });
+      if (error) {
+        mapRpcError(res, error, 'Seu acesso não permite validar arquivos de backup.');
+        return;
+      }
+      const rawBuffer = Buffer.from(b.archive_base64, 'base64');
+      const { snapshot, sha256 } = unpackBackupWithPassword(rawBuffer, b.password);
+      res.json({
+        data: {
+          valid: true,
+          office_name: snapshot.office_name,
+          exported_at: snapshot.exported_at,
+          sha256,
+          records_count: snapshot.summary.records_count,
+          files_count: snapshot.summary.files_count,
+          tables_included: snapshot.summary.tables_included,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'BACKUP_WRONG_PASSWORD') {
+        errorResponse(
+          res,
+          401,
+          'BACKUP_WRONG_PASSWORD',
+          'Senha incorreta para este arquivo de backup ou arquivo corrompido.',
+        );
+        return;
+      }
+      if (
+        err instanceof Error &&
+        ['BACKUP_INVALID_FORMAT', 'BACKUP_INNER_HASH_MISMATCH', 'BACKUP_HASH_MISMATCH'].includes(
+          err.message,
+        )
+      ) {
+        errorResponse(
+          res,
+          422,
+          'BACKUP_INVALID_FILE',
+          'O arquivo selecionado não é um backup protegido válido do Escritório JN.',
+        );
+        return;
+      }
+      errorResponse(res, 503, 'VERIFY_EXPORT_FAILED', 'Não foi possível validar o arquivo de backup.');
+    }
+  },
+);
 
 securityBackupRouter.use(
   (req, res, next) => {
@@ -250,49 +451,13 @@ securityBackupRouter.post('/policy', async (req, res) => {
   }
 });
 
-securityBackupRouter.post('/drive/status', async (req, res) => {
-  const b = req.body as Record<string, unknown>;
-  if (Object.keys(req.query).length || !fields(b, ['office_id']) || !uuid(b.office_id)) {
-    errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Escritório inválido.');
-    return;
-  }
-  const driveToken = driveTokenFromRequest(req);
-  if (!driveToken) {
-    errorResponse(res, 401, 'DRIVE_NOT_CONNECTED', 'Conecte sua conta Google Drive para verificar a pasta de backups.');
-    return;
-  }
-  const auth = res.locals.secBackupAuth as AuthContext;
-  try {
-    const { data, error } = await auth.client.rpc('security_backup_state', { p_office_id: b.office_id });
-    if (error) {
-      mapRpcError(res, error, 'Não foi possível validar acesso ao escritório.');
-      return;
-    }
-    const raw = data as RawRpcState;
-    const status = await inspectDriveConnection(
-      driveToken,
-      raw.policy?.drive_folder_id ?? '',
-      raw.policy?.drive_folder_name ?? defaultSecurityBackupPolicy.drive_folder_name,
-    );
-    res.json({ data: status });
-  } catch (err) {
-    if (err instanceof GoogleDriveError) {
-      errorResponse(res, err.status, err.code, err.message);
-      return;
-    }
-    errorResponse(res, 503, 'DRIVE_UNAVAILABLE', 'Não foi possível consultar o Google Drive no momento.');
-  }
-});
-
-async function runFullDriveBackup(
+async function runDatabaseVaultBackup(
   auth: AuthContext,
   officeId: string,
-  driveToken: string,
   trigger: 'manual' | 'pre_cleanup',
 ): Promise<{
   run_id: string;
-  drive_file_id: string;
-  drive_file_name: string;
+  file_name: string;
   sha256: string;
   verified: boolean;
   state: SecurityBackupState;
@@ -311,28 +476,17 @@ async function runFullDriveBackup(
     throw snapRes.error;
   }
   const snapshot = snapRes.data as BackupSnapshotPayload;
-  const packed = packBackupForDrive(snapshot, policy.encrypt_backups);
-  const folder = await ensureDriveBackupFolder(
-    driveToken,
-    policy.drive_folder_id,
-    policy.drive_folder_name,
-  );
-  const uploaded = await uploadAndVerifyDriveBackup(
-    driveToken,
-    folder.id,
-    packed.fileName,
-    packed.mimeType,
-    packed.buffer,
-    packed.sha256,
-  );
+  const packed = packBackupForVault(snapshot, policy.encrypt_backups);
 
-  const recordRes = await auth.client.rpc('security_backup_record_run', {
+  // Immediate round-trip integrity check before storing in DB vault
+  unpackBackupFromVault(packed.buffer, packed.sha256);
+
+  const storeRes = await auth.client.rpc('security_backup_store_db_backup', {
     p_office_id: officeId,
     p_trigger: trigger,
-    p_status: uploaded.verified ? 'verified' : 'uploaded',
-    p_drive_file_id: uploaded.fileId,
-    p_drive_file_name: uploaded.fileName,
-    p_drive_folder_id: folder.id,
+    p_file_name: packed.fileName,
+    p_format: packed.format,
+    p_archive_base64: packed.buffer.toString('base64'),
     p_sha256: packed.sha256,
     p_plaintext_bytes: packed.plaintextBytes,
     p_stored_bytes: packed.storedBytes,
@@ -340,25 +494,22 @@ async function runFullDriveBackup(
     p_records_count: snapshot.summary.records_count,
     p_files_count: snapshot.summary.files_count,
     p_tables_included: snapshot.summary.tables_included,
-    p_verified_at: uploaded.verified ? uploaded.verifiedAt : null,
-    p_error_message: uploaded.verified ? null : 'Arquivo enviado, mas a verificação SHA-256 precisa ser repetida.',
   });
-  if (recordRes.error) {
-    throw recordRes.error;
+  if (storeRes.error) {
+    throw storeRes.error;
   }
-  const recorded = recordRes.data as { run_id: string; state: RawRpcState };
+  const stored = storeRes.data as { run_id: string; state: RawRpcState };
   recordSecurityEvent(
-    uploaded.verified ? 'info' : 'warning',
+    'info',
     'backup',
-    `Backup ${uploaded.fileName} enviado ao Google Drive (${uploaded.verified ? 'SHA-256 verificado' : 'verificação pendente'}).`,
+    `Backup ${packed.fileName} gravado e verificado com SHA-256 no cofre do banco de dados.`,
   );
   return {
-    run_id: recorded.run_id,
-    drive_file_id: uploaded.fileId,
-    drive_file_name: uploaded.fileName,
+    run_id: stored.run_id,
+    file_name: packed.fileName,
     sha256: packed.sha256,
-    verified: uploaded.verified,
-    state: enrichState(recorded.state),
+    verified: true,
+    state: enrichState(stored.state),
   };
 }
 
@@ -373,30 +524,20 @@ securityBackupRouter.post('/backup/run', async (req, res) => {
     errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Parâmetros de backup inválidos.');
     return;
   }
-  const driveToken = driveTokenFromRequest(req);
-  if (!driveToken) {
-    errorResponse(res, 401, 'DRIVE_NOT_CONNECTED', 'Conecte sua conta Google Drive antes de executar o backup.');
-    return;
-  }
   const auth = res.locals.secBackupAuth as AuthContext;
   try {
-    const result = await runFullDriveBackup(
+    const result = await runDatabaseVaultBackup(
       auth,
       b.office_id as string,
-      driveToken,
       b.trigger as 'manual' | 'pre_cleanup',
     );
     res.json({ data: result });
   } catch (err) {
-    if (err instanceof GoogleDriveError) {
-      errorResponse(res, err.status, err.code, err.message);
-      return;
-    }
     if (err && typeof err === 'object' && 'code' in err) {
-      mapRpcError(res, err as { code?: string; message?: string }, 'Não foi possível gerar o backup.');
+      mapRpcError(res, err as { code?: string; message?: string }, 'Não foi possível gerar o backup no banco.');
       return;
     }
-    errorResponse(res, 503, 'BACKUP_FAILED', 'Não foi possível concluir o envio do backup ao Google Drive.');
+    errorResponse(res, 503, 'BACKUP_FAILED', 'Não foi possível gravar o backup no cofre do banco de dados.');
   }
 });
 
@@ -404,23 +545,37 @@ securityBackupRouter.post('/backup/verify', async (req, res) => {
   const b = req.body as Record<string, unknown>;
   if (
     Object.keys(req.query).length ||
-    !fields(b, ['office_id', 'run_id', 'drive_file_id', 'expected_sha256']) ||
+    !fields(b, ['office_id', 'run_id']) ||
     !uuid(b.office_id) ||
-    !uuid(b.run_id) ||
-    typeof b.drive_file_id !== 'string' ||
-    typeof b.expected_sha256 !== 'string'
+    !uuid(b.run_id)
   ) {
     errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Dados inválidos para verificação do backup.');
     return;
   }
-  const driveToken = driveTokenFromRequest(req);
-  if (!driveToken) {
-    errorResponse(res, 401, 'DRIVE_NOT_CONNECTED', 'Conecte sua conta Google Drive para verificar o arquivo.');
-    return;
-  }
   const auth = res.locals.secBackupAuth as AuthContext;
   try {
-    const ok = await verifyDriveFileHash(driveToken, b.drive_file_id, b.expected_sha256);
+    const vaultRes = await auth.client.rpc('security_backup_get_vault_archive', {
+      p_office_id: b.office_id,
+      p_run_id: b.run_id,
+    });
+    if (vaultRes.error) {
+      mapRpcError(res, vaultRes.error, 'Não foi possível carregar o backup do cofre.');
+      return;
+    }
+    const row = vaultRes.data as VaultArchiveRow;
+    let ok = false;
+    let recordsCount = 0;
+    let filesCount = 0;
+    try {
+      const buf = Buffer.from(row.archive_base64, 'base64');
+      const snap = unpackBackupFromVault(buf, row.sha256);
+      recordsCount = snap.summary.records_count;
+      filesCount = snap.summary.files_count;
+      ok = true;
+    } catch {
+      ok = false;
+    }
+
     const { data, error } = await auth.client.rpc('security_backup_mark_verified', {
       p_office_id: b.office_id,
       p_run_id: b.run_id,
@@ -430,13 +585,132 @@ securityBackupRouter.post('/backup/verify', async (req, res) => {
       mapRpcError(res, error, 'Não foi possível atualizar o resultado da verificação.');
       return;
     }
-    res.json({ data: { verified: ok, state: enrichState(data as RawRpcState) } });
-  } catch (err) {
-    if (err instanceof GoogleDriveError) {
-      errorResponse(res, err.status, err.code, err.message);
+    res.json({
+      data: {
+        verified: ok,
+        records_count: recordsCount,
+        files_count: filesCount,
+        state: enrichState(data as RawRpcState),
+      },
+    });
+  } catch {
+    errorResponse(res, 503, 'VERIFY_UNAVAILABLE', 'Não foi possível verificar o backup no cofre do banco.');
+  }
+});
+
+securityBackupRouter.post('/backup/export', async (req, res) => {
+  const b = req.body as Record<string, unknown>;
+  const hasFolder = 'folder_label' in b && b.folder_label !== undefined && b.folder_label !== null;
+  if (
+    Object.keys(req.query).length ||
+    !(fields(b, ['office_id', 'run_id', 'password']) || fields(b, ['office_id', 'run_id', 'password', 'folder_label'])) ||
+    !uuid(b.office_id) ||
+    !uuid(b.run_id) ||
+    typeof b.password !== 'string' ||
+    b.password.length < 4 ||
+    b.password.length > 256 ||
+    (hasFolder && (typeof b.folder_label !== 'string' || b.folder_label.length > 80))
+  ) {
+    errorResponse(
+      res,
+      422,
+      'SECURITY_BACKUP_VALIDATION',
+      'Informe sua senha de login do super administrador para exportar o backup protegido.',
+    );
+    return;
+  }
+
+  const auth = res.locals.secBackupAuth as AuthContext;
+  const rateKey = passwordRateKey(req, auth.userId);
+  if (checkPasswordLockout(rateKey)) {
+    errorResponse(
+      res,
+      429,
+      'ADMIN_PASSWORD_LOCKED',
+      'Muitas tentativas incorretas de senha. Aguarde 15 minutos antes de tentar exportar novamente.',
+    );
+    return;
+  }
+
+  try {
+    // 1. Verify Super Admin authorization & fetch vault copy first
+    const vaultRes = await auth.client.rpc('security_backup_get_vault_archive', {
+      p_office_id: b.office_id,
+      p_run_id: b.run_id,
+    });
+    if (vaultRes.error) {
+      mapRpcError(res, vaultRes.error, 'Não foi possível acessar a cópia de backup no cofre.');
       return;
     }
-    errorResponse(res, 503, 'VERIFY_UNAVAILABLE', 'Não foi possível verificar o arquivo no Google Drive.');
+    const row = vaultRes.data as VaultArchiveRow;
+
+    // 2. Re-authenticate using the Super Administrator's exact Supabase login password
+    const pwdCheck = await verifySuperAdminLoginPassword(auth, b.password);
+    if (!pwdCheck.ok) {
+      if (pwdCheck.status === 401) {
+        const failures = registerPasswordFailure(rateKey);
+        recordSecurityEvent(
+          failures >= 3 ? 'critical' : 'warning',
+          'auth',
+          `Tentativa de exportação de backup bloqueada por senha incorreta do super administrador (${failures}/${MAX_PASSWORD_FAILURES}).`,
+        );
+        try {
+          await auth.client.rpc('security_backup_log_event', {
+            p_office_id: b.office_id,
+            p_severity: failures >= 3 ? 'critical' : 'warning',
+            p_category: 'auth',
+            p_summary: `Exportação de backup bloqueada: senha de login do super administrador incorreta (${failures}/${MAX_PASSWORD_FAILURES}).`,
+          });
+        } catch {
+          // Non-blocking audit persistence
+        }
+      }
+      errorResponse(res, pwdCheck.status, pwdCheck.code, pwdCheck.message);
+      return;
+    }
+    clearPasswordFailure(rateKey);
+
+    // 3. Unpack verified DB vault backup & re-encrypt with the Super Admin's login password
+    const vaultBuf = Buffer.from(row.archive_base64, 'base64');
+    const snapshot = unpackBackupFromVault(vaultBuf, row.sha256);
+    const exported = packBackupWithPassword(snapshot, b.password);
+
+    const folderLabel = hasFolder ? String(b.folder_label).trim() : null;
+    const recRes = await auth.client.rpc('security_backup_record_export', {
+      p_office_id: b.office_id,
+      p_run_id: b.run_id,
+      p_folder_label: folderLabel,
+    });
+    if (recRes.error) {
+      mapRpcError(res, recRes.error, 'Backup cifrado, mas não foi possível registrar a auditoria da exportação.');
+      return;
+    }
+
+    res.json({
+      data: {
+        file_name: exported.fileName,
+        sha256: exported.sha256,
+        plaintext_bytes: exported.plaintextBytes,
+        stored_bytes: exported.storedBytes,
+        records_count: snapshot.summary.records_count,
+        files_count: snapshot.summary.files_count,
+        exported_at: snapshot.exported_at,
+        archive_base64: exported.buffer.toString('base64'),
+        readme_text: exported.readmeText,
+        state: enrichState(recRes.data as RawRpcState),
+      },
+    });
+  } catch (err) {
+    if (err instanceof Error && err.message === 'BACKUP_KEY_MISSING') {
+      errorResponse(
+        res,
+        503,
+        'BACKUP_KEY_MISSING',
+        'A chave de criptografia do servidor não está configurada para abrir esta cópia cifrada.',
+      );
+      return;
+    }
+    errorResponse(res, 503, 'BACKUP_EXPORT_FAILED', 'Não foi possível preparar o backup protegido por senha.');
   }
 });
 
@@ -444,43 +718,32 @@ securityBackupRouter.post('/backup/delete', async (req, res) => {
   const b = req.body as Record<string, unknown>;
   if (
     Object.keys(req.query).length ||
-    !fields(b, ['office_id', 'run_id', 'drive_file_id', 'confirmed']) ||
+    !fields(b, ['office_id', 'run_id', 'confirmed']) ||
     !uuid(b.office_id) ||
     !uuid(b.run_id) ||
-    typeof b.drive_file_id !== 'string' ||
     b.confirmed !== true
   ) {
     errorResponse(
       res,
       422,
       'DELETE_CONFIRMATION_REQUIRED',
-      'A exclusão do arquivo no Google Drive exige confirmação explícita.',
+      'A exclusão da cópia no cofre do banco exige confirmação explícita.',
     );
-    return;
-  }
-  const driveToken = driveTokenFromRequest(req);
-  if (!driveToken) {
-    errorResponse(res, 401, 'DRIVE_NOT_CONNECTED', 'Conecte sua conta Google Drive antes de excluir o arquivo.');
     return;
   }
   const auth = res.locals.secBackupAuth as AuthContext;
   try {
-    await deleteDriveBackupFile(driveToken, b.drive_file_id);
     const { data, error } = await auth.client.rpc('security_backup_delete_record', {
       p_office_id: b.office_id,
       p_run_id: b.run_id,
     });
     if (error) {
-      mapRpcError(res, error, 'Arquivo removido do Drive, mas o registro não pôde ser atualizado.');
+      mapRpcError(res, error, 'Não foi possível excluir a cópia de backup do cofre.');
       return;
     }
     res.json({ data: enrichState(data as RawRpcState) });
-  } catch (err) {
-    if (err instanceof GoogleDriveError) {
-      errorResponse(res, err.status, err.code, err.message);
-      return;
-    }
-    errorResponse(res, 503, 'DELETE_UNAVAILABLE', 'Não foi possível excluir o backup do Google Drive.');
+  } catch {
+    errorResponse(res, 503, 'DELETE_UNAVAILABLE', 'Não foi possível excluir a cópia de backup no momento.');
   }
 });
 
@@ -532,23 +795,13 @@ securityBackupRouter.post('/cleanup/execute', async (req, res) => {
   try {
     let verifiedBackupId: string | null = null;
     if (b.create_backup_first) {
-      const driveToken = driveTokenFromRequest(req);
-      if (!driveToken) {
-        errorResponse(
-          res,
-          401,
-          'DRIVE_NOT_CONNECTED',
-          'Conecte sua conta Google Drive para gerar o backup pré-limpeza obrigatório.',
-        );
-        return;
-      }
-      const backup = await runFullDriveBackup(auth, b.office_id as string, driveToken, 'pre_cleanup');
+      const backup = await runDatabaseVaultBackup(auth, b.office_id as string, 'pre_cleanup');
       if (!backup.verified) {
         errorResponse(
           res,
           409,
           'BACKUP_VERIFICATION_FAILED',
-          'A limpeza foi bloqueada porque o backup no Google Drive não passou na verificação SHA-256.',
+          'A limpeza foi bloqueada porque o backup no banco não passou na verificação SHA-256.',
         );
         return;
       }
@@ -576,7 +829,7 @@ securityBackupRouter.post('/cleanup/execute', async (req, res) => {
     recordSecurityEvent(
       'info',
       'cleanup',
-      `Limpeza segura concluída: ${result.removed_items} item(ns) removido(s) com dados importantes protegidos.`,
+      `Limpeza segura concluída no banco: ${result.removed_items} item(ns) removido(s) com dados importantes protegidos.`,
     );
     res.json({
       data: {
@@ -589,10 +842,6 @@ securityBackupRouter.post('/cleanup/execute', async (req, res) => {
       },
     });
   } catch (err) {
-    if (err instanceof GoogleDriveError) {
-      errorResponse(res, err.status, err.code, err.message);
-      return;
-    }
     if (err && typeof err === 'object' && 'code' in err) {
       mapRpcError(res, err as { code?: string; message?: string }, 'Não foi possível concluir a limpeza.');
       return;

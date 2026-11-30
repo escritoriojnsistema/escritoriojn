@@ -27,8 +27,8 @@ export type SecurityBackupPolicy = {
   backup_frequency: BackupFrequency;
   backup_retention_copies: number;
   encrypt_backups: boolean;
-  drive_folder_id: string;
-  drive_folder_name: string;
+  export_folder_name: string;
+  require_admin_password_export: boolean;
   cleanup_min_age_days: number;
   require_verified_backup_before_cleanup: boolean;
 };
@@ -45,8 +45,8 @@ export const defaultSecurityBackupPolicy: SecurityBackupPolicy = {
   backup_frequency: 'daily',
   backup_retention_copies: 14,
   encrypt_backups: true,
-  drive_folder_id: '',
-  drive_folder_name: 'Escritorio JN - Backups',
+  export_folder_name: 'Escritorio JN - Backups',
+  require_admin_password_export: true,
   cleanup_min_age_days: 90,
   require_verified_backup_before_cleanup: true,
 };
@@ -73,9 +73,8 @@ export type BackupRunRecord = {
   id: string;
   trigger: 'manual' | 'pre_cleanup' | 'scheduled';
   status: 'verified' | 'uploaded' | 'failed';
-  drive_file_id: string | null;
-  drive_file_name: string;
-  drive_folder_id: string | null;
+  storage_target: 'database' | 'legacy_drive';
+  file_name: string;
   sha256: string;
   plaintext_bytes: number;
   stored_bytes: number;
@@ -83,6 +82,9 @@ export type BackupRunRecord = {
   records_count: number;
   files_count: number;
   tables_included: string[];
+  has_vault_payload: boolean;
+  exported_count: number;
+  last_exported_at: string | null;
   verified_at: string | null;
   created_at: string;
   created_by_name: string | null;
@@ -95,7 +97,7 @@ export type CleanupCategoryEstimate = {
   description: string;
   count: number;
   reclaimable_bytes: number;
-  requires_drive_backup: boolean;
+  requires_backup: boolean;
   protected_summary: string;
 };
 
@@ -125,6 +127,8 @@ export type ServerUsageSnapshot = {
   requests: number;
   files: number;
   declared_file_bytes: number;
+  vault_backup_bytes: number;
+  vault_backup_count: number;
   reclaimable_bytes: number;
   encryption_key_configured: boolean;
 };
@@ -142,23 +146,6 @@ export type SecurityBackupState = {
   cleanups: CleanupRunRecord[];
   cleanups_total: number;
   last_verified_backup: BackupRunRecord | null;
-};
-
-export type DriveConnectionStatus = {
-  connected: boolean;
-  account_email: string | null;
-  account_name: string | null;
-  folder_id: string | null;
-  folder_name: string;
-  quota_limit_bytes: number | null;
-  quota_used_bytes: number | null;
-  files: Array<{
-    id: string;
-    name: string;
-    size_bytes: number;
-    created_time: string;
-    sha256_checksum: string | null;
-  }>;
 };
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -187,20 +174,14 @@ export function validSecurityBackupPolicy(value: unknown): value is SecurityBack
   if (!isSafeIntRange(v.backup_retention_copies, 3, 60)) return false;
   if (typeof v.encrypt_backups !== 'boolean') return false;
   if (
-    typeof v.drive_folder_id !== 'string' ||
-    v.drive_folder_id.length > 160 ||
-    (v.drive_folder_id.length > 0 && !/^[A-Za-z0-9_-]{8,160}$/.test(v.drive_folder_id))
+    typeof v.export_folder_name !== 'string' ||
+    v.export_folder_name.trim().length < 3 ||
+    v.export_folder_name.length > 80 ||
+    CONTROL_CHARS.test(v.export_folder_name)
   ) {
     return false;
   }
-  if (
-    typeof v.drive_folder_name !== 'string' ||
-    v.drive_folder_name.trim().length < 3 ||
-    v.drive_folder_name.length > 80 ||
-    CONTROL_CHARS.test(v.drive_folder_name)
-  ) {
-    return false;
-  }
+  if (typeof v.require_admin_password_export !== 'boolean') return false;
   if (!isSafeIntRange(v.cleanup_min_age_days, 30, 365)) return false;
   if (typeof v.require_verified_backup_before_cleanup !== 'boolean') return false;
   return true;
@@ -241,7 +222,7 @@ export function computeSecurityPosture(input: {
       title: 'Sessões, bloqueio e reautenticação',
       detail:
         policy.require_reauth_sensitive && policy.max_failed_logins <= 6
-          ? `Inatividade de ${policy.session_idle_minutes} min, bloqueio após ${policy.max_failed_logins} tentativas e confirmação em ações sensíveis.`
+          ? `Inatividade de ${policy.session_idle_minutes} min, bloqueio após ${policy.max_failed_logins} tentativas e confirmação por senha nas ações sensíveis.`
           : 'Recomenda-se exigir reautenticação em ações sensíveis e limitar falhas consecutivas a no máximo 6.',
       status: policy.require_reauth_sensitive && policy.max_failed_logins <= 6 ? 'ok' : 'warning',
       weight: 20,
@@ -256,13 +237,13 @@ export function computeSecurityPosture(input: {
       weight: 15,
     },
     {
-      id: 'drive-backup-freshness',
-      title: 'Backup verificado no Google Drive',
+      id: 'db-backup-freshness',
+      title: 'Backup verificado no cofre do banco',
       detail: Number.isFinite(backupAgeHours)
         ? backupAgeHours <= maxHealthyHours
-          ? `Último backup verificado com SHA-256 há ${Math.round(backupAgeHours)}h.`
-          : `Último backup verificado há ${Math.round(backupAgeHours / 24)} dias — execute uma nova cópia.`
-        : 'Nenhum backup verificado no Google Drive ainda. Conecte sua conta Google e gere a primeira cópia.',
+          ? `Último backup completo verificado com SHA-256 no banco há ${Math.round(backupAgeHours)}h.`
+          : `Último backup no banco há ${Math.round(backupAgeHours / 24)} dias — gere uma nova cópia.`
+        : 'Nenhum backup salvo no cofre do banco de dados ainda. Gere a primeira cópia na aba Backup do Banco.',
       status:
         Number.isFinite(backupAgeHours) && backupAgeHours <= maxHealthyHours
           ? 'ok'
@@ -273,22 +254,27 @@ export function computeSecurityPosture(input: {
     },
     {
       id: 'backup-encryption',
-      title: 'Criptografia AES-256-GCM dos backups',
+      title: 'Criptografia AES-256-GCM e exportação com senha',
       detail:
-        policy.encrypt_backups && encryptionKeyConfigured
-          ? 'Pacotes de backup são comprimidos e cifrados no servidor com AES-256-GCM antes do envio ao Drive.'
+        policy.encrypt_backups && encryptionKeyConfigured && policy.require_admin_password_export
+          ? 'Cópias no banco usam AES-256-GCM e exportações para pasta exigem e cifram com a senha de login do super administrador.'
           : !policy.encrypt_backups
-            ? 'A criptografia está desativada na política. Ative para proteger dados sensíveis no Drive.'
-            : 'Política ativa, aguardando variável BACKUP_ENCRYPTION_KEY no servidor (Vercel).',
-      status: policy.encrypt_backups && encryptionKeyConfigured ? 'ok' : 'warning',
+            ? 'A criptografia do cofre está desativada na política. Ative para proteger dados sensíveis.'
+            : !policy.require_admin_password_export
+              ? 'Ative a proteção por senha do super administrador para arquivos exportados em pasta.'
+              : 'Exportação com senha ativa; configure BACKUP_ENCRYPTION_KEY no servidor para cifrar também o cofre interno.',
+      status:
+        policy.encrypt_backups && encryptionKeyConfigured && policy.require_admin_password_export
+          ? 'ok'
+          : 'warning',
       weight: 15,
     },
     {
       id: 'safe-cleanup-guard',
-      title: 'Trava de segurança para limpeza do servidor',
+      title: 'Trava de segurança para limpeza do banco',
       detail: policy.require_verified_backup_before_cleanup
-        ? 'A limpeza só libera espaço após confirmação de backup verificado no Google Drive.'
-        : 'Ative a exigência de backup verificado antes de limpar dados arquivados do servidor.',
+        ? 'A limpeza só libera espaço após confirmação de backup verificado no cofre do banco.'
+        : 'Ative a exigência de backup verificado antes de limpar registros antigos do sistema.',
       status: policy.require_verified_backup_before_cleanup ? 'ok' : 'critical',
       weight: 15,
     },
@@ -297,10 +283,10 @@ export function computeSecurityPosture(input: {
       title: 'Alertas de segurança e volume recuperável',
       detail:
         recentCriticalAlerts > 0
-          ? `${recentCriticalAlerts} alerta(s) crítico(s) registrados recentemente. Revise os eventos abaixo.`
+          ? `${recentCriticalAlerts} alerta(s) crítico(s) registrados recentemente. Revise os eventos ao lado.`
           : reclaimableBytes > 25 * 1024 * 1024
             ? `Há ${formatBytesPtBr(reclaimableBytes)} elegíveis para limpeza segura após backup.`
-            : 'Sem alertas críticos recentes e uso de servidor equilibrado.',
+            : 'Sem alertas críticos recentes e uso do banco equilibrado.',
       status:
         recentCriticalAlerts > 0
           ? 'critical'

@@ -1,14 +1,12 @@
 import type {
   CleanupCategoryId,
   CleanupPreview,
-  DriveConnectionStatus,
   SecurityBackupPolicy,
   SecurityBackupState,
 } from '../../../shared/securityBackup';
 import { authenticatedFetch } from '../auth/authenticatedFetch';
 import { supabase } from '../auth/browser';
 import { sessionScope } from '../auth/sessionScope';
-import { clearCachedDriveToken } from './googleDriveAuth';
 
 export class SecurityBackupApiError extends Error {
   constructor(
@@ -21,19 +19,19 @@ export class SecurityBackupApiError extends Error {
 }
 
 function defaultMessageForStatus(status: number): string {
-  if (status === 401) return 'Sua sessão foi encerrada. Entre novamente.';
+  if (status === 401) return 'Sua sessão foi encerrada ou a senha não conferiu.';
   if (status === 403) return 'Seu acesso não permite gerenciar segurança e backup.';
-  if (status === 404) return 'Registro não encontrado.';
+  if (status === 404) return 'Registro de backup não encontrado.';
   if (status === 409) return 'Os dados mudaram ou exigem conferência antes de continuar.';
   if (status === 422) return 'Confira os dados informados antes de continuar.';
-  if (status === 429) return 'Muitas requisições em sequência. Tente novamente em instantes.';
+  if (status === 429) return 'Muitas tentativas em sequência. Aguarde alguns minutos.';
   return 'Serviço temporariamente indisponível. Repita a tentativa.';
 }
 
 async function securityBackupRequest<T>(
   path: string,
   body: unknown,
-  options?: { signal?: AbortSignal; driveToken?: string | null; timeoutMs?: number },
+  options?: { signal?: AbortSignal; timeoutMs?: number },
 ): Promise<T> {
   if (!supabase) {
     throw new SecurityBackupApiError(503, 'SUPABASE_UNAVAILABLE', defaultMessageForStatus(503));
@@ -59,20 +57,15 @@ async function securityBackupRequest<T>(
     });
     unsubscribe = () => listener.data.subscription.unsubscribe();
 
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${session.access_token}`,
-      'Content-Type': 'application/json',
-    };
-    if (options?.driveToken) {
-      headers['X-Google-Drive-Token'] = options.driveToken;
-    }
-
     const res = await authenticatedFetch(
       `/api/security-backup${path}`,
       {
         method: 'POST',
         cache: 'no-store',
-        headers,
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify(body),
         signal: AbortSignal.any([
           controller.signal,
@@ -96,9 +89,6 @@ async function securityBackupRequest<T>(
     if (!res.ok) {
       const code = payload?.error?.code ?? `HTTP_${res.status}`;
       const message = payload?.error?.message ?? defaultMessageForStatus(res.status);
-      if (code === 'DRIVE_AUTH_EXPIRED' || code === 'DRIVE_TOKEN_INVALID') {
-        clearCachedDriveToken();
-      }
       throw new SecurityBackupApiError(res.status, code, message);
     }
 
@@ -120,11 +110,33 @@ async function securityBackupRequest<T>(
 
 export type BackupRunResponse = {
   run_id: string;
-  drive_file_id: string;
-  drive_file_name: string;
+  file_name: string;
   sha256: string;
   verified: boolean;
   state: SecurityBackupState;
+};
+
+export type BackupExportResponse = {
+  file_name: string;
+  sha256: string;
+  plaintext_bytes: number;
+  stored_bytes: number;
+  records_count: number;
+  files_count: number;
+  exported_at: string;
+  archive_base64: string;
+  readme_text: string;
+  state: SecurityBackupState;
+};
+
+export type ExportVerifyResponse = {
+  valid: boolean;
+  office_name: string;
+  exported_at: string;
+  sha256: string;
+  records_count: number;
+  files_count: number;
+  tables_included: string[];
 };
 
 export type CleanupExecuteResponse = {
@@ -150,49 +162,40 @@ export const securityBackupApi = {
     signal?: AbortSignal,
   ) => securityBackupRequest<SecurityBackupState>('/policy', payload, { signal }),
 
-  getDriveStatus: (office_id: string, driveToken: string, signal?: AbortSignal) =>
-    securityBackupRequest<DriveConnectionStatus>(
-      '/drive/status',
-      { office_id },
-      { signal, driveToken },
-    ),
-
-  runBackup: (
-    office_id: string,
-    driveToken: string,
-    trigger: 'manual' | 'pre_cleanup' = 'manual',
-  ) =>
+  runBackup: (office_id: string, trigger: 'manual' | 'pre_cleanup' = 'manual') =>
     securityBackupRequest<BackupRunResponse>(
       '/backup/run',
       { office_id, trigger },
-      { driveToken, timeoutMs: 90_000 },
+      { timeoutMs: 90_000 },
     ),
 
-  verifyBackup: (
-    payload: {
-      office_id: string;
-      run_id: string;
-      drive_file_id: string;
-      expected_sha256: string;
-    },
-    driveToken: string,
-  ) =>
-    securityBackupRequest<{ verified: boolean; state: SecurityBackupState }>(
-      '/backup/verify',
-      payload,
-      { driveToken, timeoutMs: 60_000 },
-    ),
+  verifyBackup: (payload: { office_id: string; run_id: string }) =>
+    securityBackupRequest<{
+      verified: boolean;
+      records_count: number;
+      files_count: number;
+      state: SecurityBackupState;
+    }>('/backup/verify', payload, { timeoutMs: 60_000 }),
 
-  deleteBackup: (
-    payload: {
-      office_id: string;
-      run_id: string;
-      drive_file_id: string;
-      confirmed: true;
-    },
-    driveToken: string,
-  ) =>
-    securityBackupRequest<SecurityBackupState>('/backup/delete', payload, { driveToken }),
+  exportBackupWithPassword: (payload: {
+    office_id: string;
+    run_id: string;
+    password: string;
+    folder_label?: string;
+  }) =>
+    securityBackupRequest<BackupExportResponse>('/backup/export', payload, { timeoutMs: 90_000 }),
+
+  verifyExportedFile: (payload: {
+    office_id: string;
+    password: string;
+    archive_base64: string;
+  }) =>
+    securityBackupRequest<ExportVerifyResponse>('/backup/verify-export', payload, {
+      timeoutMs: 60_000,
+    }),
+
+  deleteBackup: (payload: { office_id: string; run_id: string; confirmed: true }) =>
+    securityBackupRequest<SecurityBackupState>('/backup/delete', payload),
 
   previewCleanup: (office_id: string, min_age_days?: number, signal?: AbortSignal) =>
     securityBackupRequest<CleanupPreview>(
@@ -201,18 +204,14 @@ export const securityBackupApi = {
       { signal },
     ),
 
-  executeCleanup: (
-    payload: {
-      office_id: string;
-      categories: CleanupCategoryId[];
-      min_age_days: number;
-      create_backup_first: boolean;
-      confirmed: true;
-    },
-    driveToken?: string | null,
-  ) =>
+  executeCleanup: (payload: {
+    office_id: string;
+    categories: CleanupCategoryId[];
+    min_age_days: number;
+    create_backup_first: boolean;
+    confirmed: true;
+  }) =>
     securityBackupRequest<CleanupExecuteResponse>('/cleanup/execute', payload, {
-      driveToken,
       timeoutMs: 90_000,
     }),
 };

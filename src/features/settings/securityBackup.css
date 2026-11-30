@@ -258,60 +258,8 @@
   color: #991b1b;
 }
 
-/* Official Google Sign-In Material Button */
-.gsi-material-button {
-  -moz-user-select: none;
-  -webkit-user-select: none;
-  -ms-user-select: none;
-  background-color: #ffffff;
-  border: 1px solid #747775;
-  border-radius: 4px;
-  box-sizing: border-box;
-  color: #1f1f1f;
-  cursor: pointer;
-  font-family: 'Roboto', system-ui, -apple-system, sans-serif;
-  font-size: 14px;
-  height: 44px;
-  letter-spacing: 0.25px;
-  outline: none;
-  overflow: hidden;
-  padding: 0 14px;
-  position: relative;
-  text-align: center;
-  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  font-weight: 500;
-}
-
-.gsi-material-button:hover:not(:disabled) {
-  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
-  background-color: #f8fafc;
-}
-
-.gsi-material-button:focus-visible {
-  outline: 2px solid #112236;
-  outline-offset: 2px;
-}
-
-.gsi-material-button:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.gsi-material-button-icon {
-  width: 20px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-/* Drive Connection Banner */
-.sb-drive-bar {
+/* Database Backup Vault Banner */
+.sb-vault-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -323,22 +271,70 @@
   background: #f8fafc;
 }
 
-.sb-drive-info {
+.sb-vault-info {
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
 }
 
-.sb-drive-info strong {
+.sb-vault-info strong {
   font-size: 14px;
   color: #0f172a;
 }
 
-.sb-drive-info small {
+.sb-vault-info small {
   font-size: 12.5px;
   color: #475569;
   word-break: break-word;
+}
+
+.sb-password-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.sb-password-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sb-eye-button {
+  flex: 0 0 44px;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sb-eye-button:hover {
+  background: #e2e8f0;
+}
+
+.sb-verify-ok {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: #14532d;
+}
+
+.sb-verify-ok strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #166534;
+  font-size: 13px;
 }
 
 .sb-actions-row {
@@ -661,7 +657,6 @@
 
   .sb-actions-row .primary-button,
   .sb-actions-row .secondary-button,
-  .sb-actions-row .gsi-material-button,
   .sb-actions-row .sb-danger-button {
     width: 100%;
     justify-content: center;

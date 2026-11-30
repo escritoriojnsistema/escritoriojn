@@ -2,8 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  CloudUpload,
+  Database,
+  Eye,
+  EyeOff,
+  FileCheck2,
+  FolderDown,
   HardDrive,
+  KeyRound,
   Lock,
   RefreshCw,
   ShieldAlert,
@@ -12,26 +17,26 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  CLEANUP_CATEGORY_IDS,
   defaultSecurityBackupPolicy,
   formatBytesPtBr,
   validSecurityBackupPolicy,
   type BackupRunRecord,
   type CleanupCategoryId,
   type CleanupPreview,
-  type DriveConnectionStatus,
   type SecurityBackupPolicy,
   type SecurityBackupState,
 } from '../../../shared/securityBackup';
 import { usePendingNavigation33 } from '../portalIntake/usePendingNavigation33';
 import {
-  clearCachedDriveToken,
-  connectGoogleDrive,
-  disconnectGoogleDrive,
-  getCachedDriveSession,
-  type DriveAuthSession,
-} from './googleDriveAuth';
-import { securityBackupApi, SecurityBackupApiError } from './securityBackupApi';
+  readFileAsBase64,
+  saveBackupToFolderOrDownload,
+  supportsLocalFolderPicker,
+} from './backupFolderExport';
+import {
+  securityBackupApi,
+  SecurityBackupApiError,
+  type ExportVerifyResponse,
+} from './securityBackupApi';
 import './securityBackup.css';
 
 type TabKey = 'overview' | 'backup' | 'cleanup' | 'policy';
@@ -46,6 +51,8 @@ type PolicyAttempt = {
 type ConfirmDialogState =
   | { kind: 'delete_backup'; backup: BackupRunRecord }
   | { kind: 'execute_cleanup'; createBackupFirst: boolean }
+  | { kind: 'export_backup'; backup: BackupRunRecord }
+  | { kind: 'verify_export' }
   | null;
 
 function formatDatePtBr(iso: string | null | undefined): string {
@@ -56,31 +63,6 @@ function formatDatePtBr(iso: string | null | undefined): string {
     dateStyle: 'short',
     timeStyle: 'short',
   }).format(new Date(ms));
-}
-
-function GoogleLogoSvg() {
-  return (
-    <span className="gsi-material-button-icon" aria-hidden="true">
-      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-        <path
-          fill="#EA4335"
-          d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-        />
-        <path
-          fill="#4285F4"
-          d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-        />
-        <path
-          fill="#FBBC05"
-          d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-        />
-        <path
-          fill="#34A853"
-          d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-        />
-      </svg>
-    </span>
-  );
 }
 
 export function SecurityBackupSettings({
@@ -96,11 +78,6 @@ export function SecurityBackupSettings({
     ...defaultSecurityBackupPolicy,
   });
   const [policyAttempt, setPolicyAttempt] = useState<PolicyAttempt>();
-
-  const [driveSession, setDriveSession] = useState<DriveAuthSession | null>(() =>
-    getCachedDriveSession(),
-  );
-  const [driveStatus, setDriveStatus] = useState<DriveConnectionStatus | null>(null);
 
   const [cleanupPreview, setCleanupPreview] = useState<CleanupPreview | null>(null);
   const [selectedCategories, setSelectedCategories] = useState<CleanupCategoryId[]>([
@@ -118,6 +95,16 @@ export function SecurityBackupSettings({
   const [reloadTick, setReloadTick] = useState(0);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(null);
 
+  // Ephemeral in-memory password state (never persisted; cleared immediately on close/submit)
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [modalError, setModalError] = useState('');
+
+  // Exported file verification modal state
+  const [verifyFile, setVerifyFile] = useState<File | null>(null);
+  const [verifyResult, setVerifyResult] = useState<ExportVerifyResponse | null>(null);
+
+  const canPickFolder = supportsLocalFolderPicker();
   const dirtyPolicy =
     !!state && JSON.stringify(policyForm) !== JSON.stringify(state.policy);
   const locked = busy || !!policyAttempt;
@@ -167,133 +154,167 @@ export function SecurityBackupSettings({
     return () => controller.abort();
   }, [tab, office, cleanupAgeDays, blocked, state, reloadTick]);
 
-  async function refreshDriveStatus(token: string) {
-    try {
-      const status = await securityBackupApi.getDriveStatus(office, token);
-      setDriveStatus(status);
-    } catch (err) {
-      if (
-        err instanceof SecurityBackupApiError &&
-        ['DRIVE_AUTH_EXPIRED', 'DRIVE_TOKEN_INVALID'].includes(err.code)
-      ) {
-        clearCachedDriveToken();
-        setDriveSession(null);
-        setDriveStatus(null);
-      }
-      setError(err instanceof Error ? err.message : 'Não foi possível consultar o Google Drive.');
-    }
+  function closeModal() {
+    setConfirmDialog(null);
+    setAdminPassword('');
+    setShowPassword(false);
+    setModalError('');
+    setVerifyFile(null);
+    setVerifyResult(null);
   }
 
-  async function handleConnectDrive() {
+  async function handleRunBackup() {
     if (busy || blocked) return;
     setError('');
     setNotice('');
     setBusy(true);
     try {
-      const session = await connectGoogleDrive();
-      setDriveSession(session);
-      await refreshDriveStatus(session.accessToken);
-      setNotice('Conta Google Drive conectada com permissão restrita aos arquivos de backup.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível conectar ao Google Drive.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleDisconnectDrive() {
-    if (busy) return;
-    setError('');
-    setNotice('');
-    setBusy(true);
-    try {
-      await disconnectGoogleDrive();
-      setDriveSession(null);
-      setDriveStatus(null);
-      setNotice('Conexão com o Google Drive encerrada nesta sessão.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleRunBackup() {
-    if (busy || blocked || !driveSession) return;
-    setError('');
-    setNotice('');
-    setBusy(true);
-    try {
-      const result = await securityBackupApi.runBackup(office, driveSession.accessToken, 'manual');
+      const result = await securityBackupApi.runBackup(office, 'manual');
       setState(result.state);
       setPolicyForm(result.state.policy);
-      await refreshDriveStatus(driveSession.accessToken);
       setNotice(
-        result.verified
-          ? `Backup ${result.drive_file_name} enviado e verificado com SHA-256 no Google Drive.`
-          : `Backup ${result.drive_file_name} enviado. Repita a verificação de integridade.`,
+        `Backup completo ${result.file_name} gravado e verificado com SHA-256 no cofre do banco de dados.`,
       );
     } catch (err) {
-      if (
-        err instanceof SecurityBackupApiError &&
-        ['DRIVE_AUTH_EXPIRED', 'DRIVE_TOKEN_INVALID'].includes(err.code)
-      ) {
-        setDriveSession(null);
-        setDriveStatus(null);
-      }
-      setError(err instanceof Error ? err.message : 'Falha ao enviar o backup ao Google Drive.');
+      setError(err instanceof Error ? err.message : 'Falha ao gerar o backup no banco de dados.');
     } finally {
       setBusy(false);
     }
   }
 
   async function handleVerifyBackup(backup: BackupRunRecord) {
-    if (busy || blocked || !driveSession || !backup.drive_file_id) return;
+    if (busy || blocked || !backup.has_vault_payload) return;
     setError('');
     setNotice('');
     setBusy(true);
     try {
-      const result = await securityBackupApi.verifyBackup(
-        {
-          office_id: office,
-          run_id: backup.id,
-          drive_file_id: backup.drive_file_id,
-          expected_sha256: backup.sha256,
-        },
-        driveSession.accessToken,
-      );
+      const result = await securityBackupApi.verifyBackup({
+        office_id: office,
+        run_id: backup.id,
+      });
       setState(result.state);
       setNotice(
         result.verified
-          ? `Integridade SHA-256 confirmada para ${backup.drive_file_name}.`
-          : `Divergência detectada em ${backup.drive_file_name}. Gere um novo backup imediatamente.`,
+          ? `Integridade SHA-256 confirmada para ${backup.file_name} (${result.records_count} registros e ${result.files_count} anexos).`
+          : `Divergência detectada em ${backup.file_name}. Gere um novo backup imediatamente.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível verificar o arquivo no Drive.');
+      setError(err instanceof Error ? err.message : 'Não foi possível verificar a cópia no banco.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmExportBackup(
+    backup: BackupRunRecord,
+    preferFolderPicker: boolean,
+  ) {
+    if (busy || blocked) return;
+    const pwd = adminPassword;
+    if (pwd.length < 4) {
+      setModalError('Informe sua senha de login do super administrador para continuar.');
+      return;
+    }
+    setModalError('');
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const exported = await securityBackupApi.exportBackupWithPassword({
+        office_id: office,
+        run_id: backup.id,
+        password: pwd,
+        folder_label: policyForm.export_folder_name,
+      });
+      setAdminPassword('');
+      setShowPassword(false);
+      setState(exported.state);
+
+      const saved = await saveBackupToFolderOrDownload({
+        fileName: exported.file_name,
+        archiveBase64: exported.archive_base64,
+        readmeText: exported.readme_text,
+        preferFolderPicker,
+      });
+
+      closeModal();
+      if (saved.cancelled) {
+        setNotice(
+          `Senha confirmada, mas a seleção da pasta foi cancelada. Clique novamente em "Exportar com senha" quando quiser salvar.`,
+        );
+        return;
+      }
+      if (saved.method === 'folder' && saved.folderName) {
+        setNotice(
+          `Backup protegido ${exported.file_name} e comprovante SHA-256 salvos na pasta "${saved.folderName}". Para abrir o arquivo, use a senha de login do super administrador.`,
+        );
+      } else {
+        setNotice(
+          `Backup protegido ${exported.file_name} baixado com criptografia baseada na senha de login do super administrador (SHA-256 ${exported.sha256.slice(0, 12)}).`,
+        );
+      }
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : 'Não foi possível exportar o backup com senha.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVerifyExportedFileSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || blocked) return;
+    if (!verifyFile) {
+      setModalError('Selecione um arquivo .jnbak exportado anteriormente.');
+      return;
+    }
+    if (verifyFile.size > 9 * 1024 * 1024) {
+      setModalError('Arquivo acima do limite suportado para conferência (9 MB).');
+      return;
+    }
+    if (adminPassword.length < 4) {
+      setModalError('Informe a senha do super administrador usada na exportação do arquivo.');
+      return;
+    }
+    setModalError('');
+    setVerifyResult(null);
+    setBusy(true);
+    try {
+      const archive_base64 = await readFileAsBase64(verifyFile);
+      const res = await securityBackupApi.verifyExportedFile({
+        office_id: office,
+        password: adminPassword,
+        archive_base64,
+      });
+      setVerifyResult(res);
+      setAdminPassword('');
+      setShowPassword(false);
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : 'Não foi possível validar o arquivo de backup.',
+      );
     } finally {
       setBusy(false);
     }
   }
 
   async function handleConfirmDeleteBackup(backup: BackupRunRecord) {
-    if (busy || blocked || !driveSession || !backup.drive_file_id) return;
-    setConfirmDialog(null);
+    if (busy || blocked) return;
+    closeModal();
     setError('');
     setNotice('');
     setBusy(true);
     try {
-      const next = await securityBackupApi.deleteBackup(
-        {
-          office_id: office,
-          run_id: backup.id,
-          drive_file_id: backup.drive_file_id,
-          confirmed: true,
-        },
-        driveSession.accessToken,
-      );
+      const next = await securityBackupApi.deleteBackup({
+        office_id: office,
+        run_id: backup.id,
+        confirmed: true,
+      });
       setState(next);
-      await refreshDriveStatus(driveSession.accessToken);
-      setNotice(`Cópia ${backup.drive_file_name} excluída permanentemente do Google Drive.`);
+      setNotice(`Cópia ${backup.file_name} removida do cofre do banco de dados.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível excluir a cópia do Drive.');
+      setError(err instanceof Error ? err.message : 'Não foi possível excluir a cópia do cofre.');
     } finally {
       setBusy(false);
     }
@@ -317,25 +338,22 @@ export function SecurityBackupSettings({
 
   async function handleConfirmExecuteCleanup(createBackupFirst: boolean) {
     if (busy || blocked || selectedCategories.length === 0) return;
-    setConfirmDialog(null);
+    closeModal();
     setError('');
     setNotice('');
     setBusy(true);
     try {
-      const res = await securityBackupApi.executeCleanup(
-        {
-          office_id: office,
-          categories: selectedCategories,
-          min_age_days: cleanupAgeDays,
-          create_backup_first: createBackupFirst,
-          confirmed: true,
-        },
-        driveSession?.accessToken ?? null,
-      );
+      const res = await securityBackupApi.executeCleanup({
+        office_id: office,
+        categories: selectedCategories,
+        min_age_days: cleanupAgeDays,
+        create_backup_first: createBackupFirst,
+        confirmed: true,
+      });
       setState(res.state);
       setReloadTick(n => n + 1);
       setNotice(
-        `Limpeza segura concluída: ${res.removed_items} item(ns) removido(s) (${formatBytesPtBr(res.freed_bytes)} liberados). Dados ativos preservados.`,
+        `Limpeza segura concluída no banco: ${res.removed_items} item(ns) removido(s) (${formatBytesPtBr(res.freed_bytes)} liberados). Dados ativos preservados.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível concluir a limpeza segura.');
@@ -350,7 +368,7 @@ export function SecurityBackupSettings({
     setError('');
     setNotice('');
     if (!policyAttempt && !validSecurityBackupPolicy(policyForm)) {
-      setError('Revise os intervalos numéricos e o nome da pasta de backup antes de salvar.');
+      setError('Revise os intervalos numéricos e o nome da pasta de exportação antes de salvar.');
       return;
     }
     const input =
@@ -368,7 +386,7 @@ export function SecurityBackupSettings({
       setPolicyForm(next.policy);
       setCleanupAgeDays(next.policy.cleanup_min_age_days);
       setPolicyAttempt(undefined);
-      setNotice('Política de segurança, backup e limpeza salva com sucesso.');
+      setNotice('Política de segurança, cofre do banco e limpeza salva com sucesso.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível salvar a política.');
       if (err instanceof SecurityBackupApiError && [401, 403].includes(err.status)) {
@@ -399,16 +417,12 @@ export function SecurityBackupSettings({
 
   const hasRecentVerifiedBackup = Boolean(
     state?.last_verified_backup?.verified_at &&
+      state.last_verified_backup.has_vault_payload &&
       Date.now() - Date.parse(state.last_verified_backup.verified_at) < 72 * 3_600_000,
   );
   const needsBackupBeforeCleanup =
     Boolean(state?.policy.require_verified_backup_before_cleanup ?? true) ||
-    selectedEstimates.some(c => c.requires_drive_backup);
-
-  const quotaPct =
-    driveStatus?.quota_limit_bytes && driveStatus.quota_used_bytes !== null
-      ? Math.min(100, Math.round((driveStatus.quota_used_bytes / driveStatus.quota_limit_bytes) * 100))
-      : null;
+    selectedEstimates.some(c => c.requires_backup);
 
   return (
     <section aria-label="Segurança e Backup" className="sb-root">
@@ -429,7 +443,7 @@ export function SecurityBackupSettings({
           disabled={dirtyPolicy || locked}
           onClick={() => setTab('backup')}
         >
-          Backup Drive
+          Backup do Banco
         </button>
         <button
           type="button"
@@ -485,29 +499,29 @@ export function SecurityBackupSettings({
 
               <div className="sb-kpi-card">
                 <span className="sb-kpi-label">
-                  <CloudUpload size={14} aria-hidden="true" /> Backup Google Drive
+                  <Database size={14} aria-hidden="true" /> Cofre no Banco
                 </span>
                 <strong className="sb-kpi-value">
                   {state?.last_verified_backup ? 'Verificado' : 'Pendente'}
                 </strong>
                 <span className="sb-kpi-sub">
                   {state?.last_verified_backup
-                    ? formatDatePtBr(state.last_verified_backup.verified_at)
-                    : 'Gere a primeira cópia no Drive'}
+                    ? `${state.usage.vault_backup_count} cópia(s) · ${formatDatePtBr(state.last_verified_backup.verified_at)}`
+                    : 'Gere a primeira cópia no banco'}
                 </span>
               </div>
 
               <div className="sb-kpi-card">
                 <span className="sb-kpi-label">
-                  <Lock size={14} aria-hidden="true" /> Criptografia AES-256
+                  <KeyRound size={14} aria-hidden="true" /> Exportação com senha
                 </span>
                 <strong className="sb-kpi-value">
-                  {state?.usage.encryption_key_configured ? 'Ativa' : 'Pendente'}
+                  {state?.usage.encryption_key_configured ? 'Dupla camada' : 'Senha ativa'}
                 </strong>
                 <span className="sb-kpi-sub">
                   {state?.usage.encryption_key_configured
-                    ? 'Pacotes cifrados com AES-256-GCM'
-                    : 'Configurar chave no servidor'}
+                    ? 'AES-256-GCM no banco + senha do super admin'
+                    : 'Pasta cifrada com a senha do super admin'}
                 </span>
               </div>
 
@@ -574,7 +588,7 @@ export function SecurityBackupSettings({
                   </h2>
                 </div>
                 <p className="sb-card-desc">
-                  Monitoramento em tempo real de bloqueios por taxa de IP, integridade de requisições, backups e limpezas.
+                  Monitoramento em tempo real de senhas incorretas, bloqueios por IP, backups no banco, exportações em pasta e limpezas.
                 </p>
                 {state && state.alerts.length > 0 ? (
                   <>
@@ -612,99 +626,58 @@ export function SecurityBackupSettings({
             <article className="sb-card">
               <div className="sb-card-head">
                 <h2>
-                  <CloudUpload size={18} aria-hidden="true" /> Integração com Google Drive
+                  <Database size={18} aria-hidden="true" /> Cofre de Backup no Banco de Dados
                 </h2>
-                {driveSession && (
-                  <span className="sb-tag is-verified">Conectado nesta sessão</span>
-                )}
+                <span className="sb-tag is-verified">Nativo · Sem conta externa</span>
               </div>
               <p className="sb-card-desc">
-                Os dados importantes do escritório (clientes, solicitações, serviços, cobranças, caixa, arquivados e manifesto de documentos) são compactados, cifrados com AES-256-GCM e verificados por hash SHA-256 diretamente na sua pasta do Google Drive.
+                Os dados essenciais do escritório (clientes, solicitações, serviços, cobranças, caixa, arquivados e manifesto de anexos) são compactados, cifrados com AES-256-GCM e salvos diretamente no cofre protegido do banco. Ao exportar para uma pasta, o sistema exige e cifra o arquivo com a mesma senha de login do super administrador.
               </p>
 
-              <div className="sb-drive-bar">
-                <div className="sb-drive-info">
-                  {driveSession ? (
-                    <>
-                      <strong>
-                        {driveStatus?.account_name || driveSession.displayName || 'Conta Google Drive'}
-                        {driveStatus?.account_email || driveSession.email
-                          ? ` (${driveStatus?.account_email || driveSession.email})`
-                          : ''}
-                      </strong>
-                      <small>
-                        Pasta de destino: {driveStatus?.folder_name || policyForm.drive_folder_name}
-                        {quotaPct !== null &&
-                        driveStatus &&
-                        driveStatus.quota_used_bytes !== null &&
-                        driveStatus.quota_limit_bytes !== null
-                          ? ` · Armazenamento: ${formatBytesPtBr(driveStatus.quota_used_bytes)} de ${formatBytesPtBr(driveStatus.quota_limit_bytes)} (${quotaPct}%)`
-                          : ''}
-                      </small>
-                    </>
-                  ) : (
-                    <>
-                      <strong>Google Drive desconectado</strong>
-                      <small>
-                        Conecte sua conta Google para enviar, verificar ou remover cópias de backup com segurança (acesso limitado aos arquivos criados por este sistema).
-                      </small>
-                    </>
-                  )}
+              <div className="sb-vault-bar">
+                <div className="sb-vault-info">
+                  <strong>
+                    {state
+                      ? `${state.usage.vault_backup_count} cópia(s) armazenada(s) no cofre (${formatBytesPtBr(state.usage.vault_backup_bytes)})`
+                      : 'Cofre nativo pronto para uso'}
+                  </strong>
+                  <small>
+                    Retenção configurada: até {policyForm.backup_retention_copies} cópias mais recentes ·
+                    Pasta padrão de exportação: {policyForm.export_folder_name}
+                  </small>
                 </div>
 
                 <div className="sb-actions-row">
-                  {!driveSession ? (
-                    <button
-                      type="button"
-                      className="gsi-material-button"
-                      disabled={busy || blocked}
-                      onClick={() => void handleConnectDrive()}
-                    >
-                      <GoogleLogoSvg />
-                      <span>Conectar com o Google</span>
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={busy || blocked}
-                        onClick={() => void handleRunBackup()}
-                      >
-                        Executar backup completo agora
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={busy || blocked}
-                        onClick={() => void refreshDriveStatus(driveSession.accessToken)}
-                      >
-                        Sincronizar pasta
-                      </button>
-                      <button
-                        type="button"
-                        className="team-text-button"
-                        disabled={busy}
-                        onClick={() => void handleDisconnectDrive()}
-                      >
-                        Desconectar
-                      </button>
-                    </>
-                  )}
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busy || blocked}
+                    onClick={() => void handleRunBackup()}
+                  >
+                    Gerar backup completo no banco
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy || blocked}
+                    onClick={() => {
+                      setModalError('');
+                      setAdminPassword('');
+                      setVerifyFile(null);
+                      setVerifyResult(null);
+                      setConfirmDialog({ kind: 'verify_export' });
+                    }}
+                  >
+                    <FileCheck2 size={15} aria-hidden="true" /> Validar arquivo .jnbak
+                  </button>
                 </div>
               </div>
-
-              {quotaPct !== null && (
-                <div className="sb-quota-track" aria-label={`Uso do Google Drive: ${quotaPct}%`}>
-                  <div className="sb-quota-fill" style={{ width: `${quotaPct}%` }} />
-                </div>
-              )}
             </article>
 
             <article className="sb-card">
               <div className="sb-card-head">
                 <h2>
-                  <HardDrive size={18} aria-hidden="true" /> Histórico de backups verificados
+                  <HardDrive size={18} aria-hidden="true" /> Cópias salvas e exportação com senha
                 </h2>
               </div>
 
@@ -715,7 +688,7 @@ export function SecurityBackupSettings({
                       <li key={backup.id} className="sb-backup-row">
                         <div className="sb-backup-meta">
                           <div className="sb-backup-title">
-                            <strong>{backup.drive_file_name}</strong>
+                            <strong>{backup.file_name}</strong>
                             <span
                               className={`sb-tag ${
                                 backup.status === 'verified'
@@ -732,6 +705,11 @@ export function SecurityBackupSettings({
                                   : 'Falha'}
                             </span>
                             {backup.encrypted && <span className="sb-tag is-ok">AES-256</span>}
+                            {backup.exported_count > 0 && (
+                              <span className="sb-tag is-info">
+                                Exportado {backup.exported_count}x
+                              </span>
+                            )}
                           </div>
                           <span className="sb-backup-sub">
                             {formatDatePtBr(backup.created_at)} · {backup.records_count} registros ·{' '}
@@ -740,25 +718,38 @@ export function SecurityBackupSettings({
                           </span>
                         </div>
 
-                        {backup.drive_file_id && (
+                        {backup.has_vault_payload && (
                           <div className="sb-actions-row">
                             <button
                               type="button"
+                              className="primary-button"
+                              disabled={busy || blocked}
+                              onClick={() => {
+                                setModalError('');
+                                setAdminPassword('');
+                                setShowPassword(false);
+                                setConfirmDialog({ kind: 'export_backup', backup });
+                              }}
+                            >
+                              <FolderDown size={15} aria-hidden="true" /> Exportar com senha
+                            </button>
+                            <button
+                              type="button"
                               className="secondary-button"
-                              disabled={busy || blocked || !driveSession}
+                              disabled={busy || blocked}
                               onClick={() => void handleVerifyBackup(backup)}
                             >
-                              Verificar integridade
+                              Verificar
                             </button>
                             <button
                               type="button"
                               className="team-text-button"
-                              disabled={busy || blocked || !driveSession}
+                              disabled={busy || blocked}
                               onClick={() =>
                                 setConfirmDialog({ kind: 'delete_backup', backup })
                               }
                             >
-                              <Trash2 size={14} aria-hidden="true" /> Excluir do Drive
+                              <Trash2 size={14} aria-hidden="true" /> Excluir
                             </button>
                           </div>
                         )}
@@ -771,7 +762,7 @@ export function SecurityBackupSettings({
                 </>
               ) : (
                 <p className="sb-empty">
-                  Nenhuma cópia enviada ao Google Drive ainda. Conecte sua conta Google acima e gere o primeiro backup completo.
+                  Nenhuma cópia salva no cofre do banco ainda. Clique em &ldquo;Gerar backup completo no banco&rdquo; acima para criar a primeira cópia verificada.
                 </p>
               )}
             </article>
@@ -803,11 +794,11 @@ export function SecurityBackupSettings({
               <article className="sb-card">
                 <div className="sb-card-head">
                   <h2>
-                    <Sparkles size={18} aria-hidden="true" /> Limpeza inteligente do servidor
+                    <Sparkles size={18} aria-hidden="true" /> Limpeza inteligente do banco
                   </h2>
                 </div>
                 <p className="sb-card-desc">
-                  Alivia o banco de dados e o armazenamento removendo apenas itens expirados, descartados ou auxiliares acima do prazo mínimo, sempre amparado por backup verificado no Google Drive.
+                  Alivia o banco de dados removendo apenas itens expirados, descartados ou auxiliares acima do prazo mínimo, sempre protegido por uma cópia verificada no cofre do banco.
                 </p>
 
                 <div className="sb-actions-row">
@@ -869,35 +860,18 @@ export function SecurityBackupSettings({
                   <button
                     type="button"
                     className="primary-button"
-                    disabled={
-                      busy ||
-                      blocked ||
-                      selectedCategories.length === 0 ||
-                      (needsBackupBeforeCleanup && !hasRecentVerifiedBackup && !driveSession)
-                    }
+                    disabled={busy || blocked || selectedCategories.length === 0}
                     onClick={() =>
                       setConfirmDialog({
                         kind: 'execute_cleanup',
-                        createBackupFirst: !hasRecentVerifiedBackup && Boolean(driveSession),
+                        createBackupFirst: !hasRecentVerifiedBackup && needsBackupBeforeCleanup,
                       })
                     }
                   >
-                    {hasRecentVerifiedBackup
+                    {hasRecentVerifiedBackup || !needsBackupBeforeCleanup
                       ? `Executar limpeza segura (${selectedItemsTotal} itens)`
-                      : driveSession
-                        ? `Fazer backup no Drive e limpar (${selectedItemsTotal} itens)`
-                        : 'Conecte o Google Drive para liberar a limpeza'}
+                      : `Gerar backup no banco e limpar (${selectedItemsTotal} itens)`}
                   </button>
-                  {!driveSession && needsBackupBeforeCleanup && !hasRecentVerifiedBackup && (
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      disabled={busy || blocked}
-                      onClick={() => setTab('backup')}
-                    >
-                      Ir para Backup Drive
-                    </button>
-                  )}
                 </div>
               </article>
 
@@ -944,11 +918,11 @@ export function SecurityBackupSettings({
           <form className="sb-card" onSubmit={handleSavePolicy}>
             <div className="sb-card-head">
               <h2>
-                <Lock size={18} aria-hidden="true" /> Políticas de segurança, backup e limpeza
+                <Lock size={18} aria-hidden="true" /> Políticas de segurança, cofre e limpeza
               </h2>
             </div>
             <p className="sb-card-desc">
-              Defina os parâmetros oficiais de proteção de sessões, retenção de backups no Google Drive e janela segura de limpeza do servidor.
+              Defina os parâmetros oficiais de proteção de sessões, retenção de cópias no cofre do banco, exportação protegida por senha e janela segura de limpeza.
             </p>
 
             <fieldset
@@ -1038,7 +1012,7 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Cópias retidas no Google Drive
+                  Cópias retidas no cofre do banco
                   <input
                     type="number"
                     min={3}
@@ -1054,13 +1028,13 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Nome da pasta no Google Drive
+                  Nome sugerido da pasta de exportação
                   <input
                     type="text"
                     maxLength={80}
-                    value={policyForm.drive_folder_name}
+                    value={policyForm.export_folder_name}
                     onChange={e =>
-                      setPolicyForm({ ...policyForm, drive_folder_name: e.target.value })
+                      setPolicyForm({ ...policyForm, export_folder_name: e.target.value })
                     }
                   />
                 </label>
@@ -1117,10 +1091,24 @@ export function SecurityBackupSettings({
                       setPolicyForm({ ...policyForm, encrypt_backups: e.target.checked })
                     }
                   />
-                  <span>Criptografar backups com AES-256-GCM antes de enviar ao Drive</span>
+                  <span>Criptografar cópias no cofre do banco com AES-256-GCM</span>
                 </label>
 
                 <label className="sb-toggle-row">
+                  <input
+                    type="checkbox"
+                    checked={policyForm.require_admin_password_export}
+                    onChange={e =>
+                      setPolicyForm({
+                        ...policyForm,
+                        require_admin_password_export: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>Proteger exportação em pasta com a senha de login do super administrador</span>
+                </label>
+
+                <label className="sb-toggle-row sb-policy-wide">
                   <input
                     type="checkbox"
                     checked={policyForm.require_verified_backup_before_cleanup}
@@ -1131,36 +1119,218 @@ export function SecurityBackupSettings({
                       })
                     }
                   />
-                  <span>Exigir backup verificado no Google Drive antes de qualquer limpeza</span>
+                  <span>Exigir backup verificado no cofre do banco antes de qualquer limpeza</span>
                 </label>
               </div>
+
+              <div className="sb-actions-row" style={{ marginTop: 12 }}>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={!dirtyPolicy && !policyAttempt}
+                >
+                  {policyAttempt ? 'Confirmar tentativa pendente' : 'Salvar políticas'}
+                </button>
+                {dirtyPolicy && !policyAttempt && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => state && setPolicyForm(state.policy)}
+                  >
+                    Descartar alterações
+                  </button>
+                )}
+              </div>
             </fieldset>
+          </form>
+        )}
+      </div>
+
+      {confirmDialog?.kind === 'export_backup' && (
+        <div
+          className="sb-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sb-export-backup-title"
+        >
+          <form
+            className="sb-modal-card"
+            onSubmit={e => {
+              e.preventDefault();
+              void handleConfirmExportBackup(confirmDialog.backup, canPickFolder);
+            }}
+          >
+            <h2 id="sb-export-backup-title">Exportar backup protegido por senha</h2>
+            <p>
+              Informe a <strong>mesma senha de login do super administrador</strong>. O sistema
+              confirmará sua identidade e criptografará o arquivo <code>.jnbak</code> com AES-256-GCM
+              derivado da sua senha antes de salvá-lo na pasta escolhida.
+            </p>
+            <div className="sb-modal-box">
+              <strong>Cópia selecionada: {confirmDialog.backup.file_name}</strong>
+              <span>
+                {confirmDialog.backup.records_count} registros · {confirmDialog.backup.files_count}{' '}
+                anexos · {formatBytesPtBr(confirmDialog.backup.stored_bytes)}
+              </span>
+              <span>
+                Destino: {canPickFolder ? 'Pasta local à sua escolha (+ comprovante SHA-256)' : 'Download seguro para a pasta do dispositivo'}
+              </span>
+            </div>
+
+            <label className="team-field" style={{ margin: 0 }}>
+              Senha de login do super administrador
+              <div className="sb-password-row">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Digite sua senha de login"
+                  value={adminPassword}
+                  disabled={busy}
+                  required
+                  minLength={4}
+                  onChange={e => setAdminPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="sb-eye-button"
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  onClick={() => setShowPassword(v => !v)}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </label>
+
+            {modalError && (
+              <p role="alert" className="form-feedback error" style={{ margin: 0 }}>
+                {modalError}
+              </p>
+            )}
+
+            <div className="sb-actions-row">
+              <button type="submit" className="primary-button" disabled={busy || adminPassword.length < 4}>
+                <FolderDown size={15} aria-hidden="true" />{' '}
+                {canPickFolder ? 'Escolher pasta e exportar' : 'Exportar arquivo protegido'}
+              </button>
+              {canPickFolder && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy || adminPassword.length < 4}
+                  onClick={() => void handleConfirmExportBackup(confirmDialog.backup, false)}
+                >
+                  Baixar direto
+                </button>
+              )}
+              <button
+                type="button"
+                className="team-text-button"
+                disabled={busy}
+                onClick={closeModal}
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {confirmDialog?.kind === 'verify_export' && (
+        <div
+          className="sb-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sb-verify-export-title"
+        >
+          <form className="sb-modal-card" onSubmit={handleVerifyExportedFileSubmit}>
+            <h2 id="sb-verify-export-title">Validar arquivo .jnbak exportado</h2>
+            <p>
+              Selecione um arquivo <code>.jnbak</code> salvo em sua pasta e informe a senha do
+              super administrador usada na exportação para comprovar que o backup está íntegro e
+              pode ser aberto.
+            </p>
+
+            <label className="team-field" style={{ margin: 0 }}>
+              Arquivo de backup (.jnbak)
+              <input
+                type="file"
+                accept=".jnbak,application/octet-stream"
+                disabled={busy}
+                onChange={e => {
+                  setVerifyFile(e.target.files?.[0] ?? null);
+                  setVerifyResult(null);
+                  setModalError('');
+                }}
+              />
+            </label>
+
+            <label className="team-field" style={{ margin: 0 }}>
+              Senha usada na exportação
+              <div className="sb-password-row">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="off"
+                  placeholder="Digite a senha de proteção do arquivo"
+                  value={adminPassword}
+                  disabled={busy}
+                  required
+                  minLength={4}
+                  onChange={e => setAdminPassword(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="sb-eye-button"
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  onClick={() => setShowPassword(v => !v)}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </label>
+
+            {modalError && (
+              <p role="alert" className="form-feedback error" style={{ margin: 0 }}>
+                {modalError}
+              </p>
+            )}
+
+            {verifyResult && (
+              <div className="sb-verify-ok">
+                <strong>
+                  <CheckCircle2 size={15} aria-hidden="true" /> Arquivo autêntico e desbloqueado com sucesso
+                </strong>
+                <span>Escritório: {verifyResult.office_name}</span>
+                <span>Gerado em: {formatDatePtBr(verifyResult.exported_at)}</span>
+                <span>
+                  Conteúdo: {verifyResult.records_count} registros · {verifyResult.files_count}{' '}
+                  referências de anexos
+                </span>
+                <span>
+                  SHA-256: <span className="sb-hash">{verifyResult.sha256.slice(0, 24)}…</span>
+                </span>
+              </div>
+            )}
 
             <div className="sb-actions-row">
               <button
                 type="submit"
                 className="primary-button"
-                disabled={busy || blocked || !state || (!dirtyPolicy && !policyAttempt)}
+                disabled={busy || !verifyFile || adminPassword.length < 4}
               >
-                {policyAttempt ? 'Repetir confirmação' : 'Salvar políticas'}
+                <FileCheck2 size={15} aria-hidden="true" /> Verificar arquivo e senha
               </button>
               <button
                 type="button"
-                className="team-text-button"
-                disabled={locked || !state}
-                onClick={() => {
-                  if (!state) return;
-                  setPolicyForm(state.policy);
-                  setError('');
-                  setNotice('');
-                }}
+                className="secondary-button"
+                disabled={busy}
+                onClick={closeModal}
               >
-                Descartar alterações
+                Fechar
               </button>
             </div>
           </form>
-        )}
-      </div>
+        </div>
+      )}
 
       {confirmDialog?.kind === 'delete_backup' && (
         <div
@@ -1170,13 +1340,13 @@ export function SecurityBackupSettings({
           aria-labelledby="sb-confirm-delete-title"
         >
           <div className="sb-modal-card">
-            <h2 id="sb-confirm-delete-title">Confirmar exclusão no Google Drive</h2>
+            <h2 id="sb-confirm-delete-title">Confirmar exclusão no cofre do banco</h2>
             <p>
-              Você está prestes a remover permanentemente este arquivo de backup da sua conta Google Drive. Essa ação não pode ser desfeita.
+              Você está prestes a remover permanentemente esta cópia do cofre do banco de dados
+              para liberar espaço. Cópias já exportadas em suas pastas locais permanecem intactas.
             </p>
             <div className="sb-modal-box">
-              <strong>Arquivo: {confirmDialog.backup.drive_file_name}</strong>
-              <span>Criado em: {formatDatePtBr(confirmDialog.backup.created_at)}</span>
+              <strong>Arquivo: {confirmDialog.backup.file_name}</strong>
               <span>Tamanho: {formatBytesPtBr(confirmDialog.backup.stored_bytes)}</span>
               <span>SHA-256: {confirmDialog.backup.sha256.slice(0, 24)}…</span>
             </div>
@@ -1187,13 +1357,13 @@ export function SecurityBackupSettings({
                 disabled={busy}
                 onClick={() => void handleConfirmDeleteBackup(confirmDialog.backup)}
               >
-                Excluir definitivamente do Drive
+                Excluir do cofre
               </button>
               <button
                 type="button"
                 className="secondary-button"
                 disabled={busy}
-                onClick={() => setConfirmDialog(null)}
+                onClick={closeModal}
               >
                 Cancelar
               </button>
@@ -1210,29 +1380,20 @@ export function SecurityBackupSettings({
           aria-labelledby="sb-confirm-cleanup-title"
         >
           <div className="sb-modal-card">
-            <h2 id="sb-confirm-cleanup-title">Confirmar limpeza segura do servidor</h2>
+            <h2 id="sb-confirm-cleanup-title">Confirmar limpeza segura do banco</h2>
             <p>
-              Somente os itens expirados/auxiliares abaixo serão limpos. Clientes ativos, solicitações, financeiro, documentos válidos e auditoria permanecem intactos.
+              Somente itens descartados, expirados ou auxiliares com mais de{' '}
+              <strong>{cleanupAgeDays} dias</strong> serão removidos. Clientes, solicitações,
+              caixa, cobranças, documentos válidos e auditoria legal permanecem intactos.
             </p>
             <div className="sb-modal-box">
               <strong>
-                Categorias selecionadas ({selectedCategories.length}/{CLEANUP_CATEGORY_IDS.length}):
-              </strong>
-              {selectedEstimates.map(cat => (
-                <span key={cat.id}>
-                  • {cat.label}: {cat.count} item(ns) ({formatBytesPtBr(cat.reclaimable_bytes)})
-                </span>
-              ))}
-              <strong>
-                Total estimado: {selectedItemsTotal} item(ns) ·{' '}
-                {formatBytesPtBr(selectedBytesTotal)}
+                Estimativa: {selectedItemsTotal} item(ns) · {formatBytesPtBr(selectedBytesTotal)}
               </strong>
               <span>
                 {confirmDialog.createBackupFirst
-                  ? 'Um backup completo será enviado e verificado no Google Drive imediatamente antes da limpeza.'
-                  : state?.last_verified_backup
-                    ? `Amparado pelo backup verificado SHA-256 ${state.last_verified_backup.sha256.slice(0, 16)}…`
-                    : 'Limpeza de itens temporários sem impacto em dados críticos.'}
+                  ? 'Um backup completo será gravado e verificado no cofre do banco imediatamente antes da limpeza.'
+                  : 'Backup verificado no cofre do banco já confirmado nas últimas 72 horas.'}
               </span>
             </div>
             <div className="sb-actions-row">
@@ -1244,13 +1405,15 @@ export function SecurityBackupSettings({
                   void handleConfirmExecuteCleanup(confirmDialog.createBackupFirst)
                 }
               >
-                Confirmar e executar limpeza segura
+                {confirmDialog.createBackupFirst
+                  ? 'Gerar backup e limpar agora'
+                  : 'Confirmar limpeza segura'}
               </button>
               <button
                 type="button"
                 className="secondary-button"
                 disabled={busy}
-                onClick={() => setConfirmDialog(null)}
+                onClick={closeModal}
               >
                 Cancelar
               </button>

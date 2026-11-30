@@ -116,6 +116,6 @@ test('settingsSectionDescription returns official copy for Segurança e Backup a
     settingsSectionDescription('home', true),
     'Dados e preferências da sua conta.',
   );
-  assert.ok(settingsSectionDescription('securityBackup', false)?.includes('Google Drive'));
+  assert.ok(settingsSectionDescription('securityBackup', false)?.includes('banco'));
   assert.equal(settingsSectionDescription('privacy', false), undefined);
 });

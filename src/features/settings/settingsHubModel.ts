@@ -30,7 +30,7 @@ export type SettingsHubItem = OperationItem & {
 
 export const SETTINGS_DESCRIPTIONS: Record<SettingsIconKey, string> = {
   securityBackup:
-    'Blindagem do sistema, backup criptografado no Google Drive e limpeza segura do servidor.',
+    'Blindagem do sistema, cofre de backup no banco, exportação em pasta com senha e limpeza segura.',
   paymentsConfig:
     'Bancos, Pix, cartões online, maquininhas e diagnósticos de cobrança.',
   privacy: 'Avisos legais e direitos autorais do sistema.',
@@ -132,7 +132,7 @@ export function settingsSectionDescription(
       : 'Organização, pessoas e regras do escritório.';
   }
   if (section === 'securityBackup') {
-    return 'Proteção completa do sistema, backup verificado no Google Drive e limpeza segura.';
+    return 'Proteção completa do sistema, backup verificado no banco, exportação protegida por senha e limpeza segura.';
   }
   if (section === 'payments') {
     return 'Contas de recebimento, pagamentos manuais e conexões com provedores.';
