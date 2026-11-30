@@ -153,13 +153,16 @@ function timingSafeSecretMatch(provided: string, expected: string): boolean {
 
 // Vercel Cron / Scheduled health ping (verified strictly via server-side secret)
 function handleScheduledCron(req: Request, res: Response) {
-  const expected =
-    process.env.SECURITY_BACKUP_CRON_SECRET?.trim() ||
-    process.env.CRON_SECRET?.trim() ||
-    '';
+  // A Vercel envia `Authorization: Bearer ${CRON_SECRET}` nas próprias chamadas de cron, enquanto
+  // SECURITY_BACKUP_CRON_SECRET é o segredo dedicado ao disparo manual. Aceita qualquer um dos dois
+  // configurados; comparar só o primeiro definido rejeitaria o cron da Vercel quando os valores diferem.
+  const expectedSecrets = [process.env.SECURITY_BACKUP_CRON_SECRET, process.env.CRON_SECRET]
+    .map(value => value?.trim() ?? '')
+    .filter(value => value.length > 0);
   const authHeader = req.get('authorization') ?? '';
   const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!expected || !timingSafeSecretMatch(bearer, expected)) {
+  const authorized = expectedSecrets.map(secret => timingSafeSecretMatch(bearer, secret)).includes(true);
+  if (!authorized) {
     errorResponse(res, 401, 'CRON_UNAUTHORIZED', 'Acesso não autorizado.');
     return;
   }
