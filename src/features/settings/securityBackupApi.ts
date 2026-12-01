@@ -1,6 +1,7 @@
 import type {
   CleanupCategoryId,
   CleanupPreview,
+  RestorePreview,
   SecurityBackupPolicy,
   SecurityBackupState,
 } from '../../../shared/securityBackup';
@@ -148,6 +149,28 @@ export type CleanupExecuteResponse = {
   state: SecurityBackupState;
 };
 
+export type RestorePreviewResponse = {
+  sha256: string;
+  office_name: string;
+  exported_at: string;
+  records_count: number;
+  files_count: number;
+  tables_included: string[];
+  preview: RestorePreview;
+};
+
+export type RestoreExecuteResponse = {
+  run_id: string;
+  tables_restored: number;
+  rows_deleted: number;
+  rows_inserted: number;
+  skipped_tables: string[];
+  ignored_tables: string[];
+  pre_restore_backup_id: string;
+  pre_restore_file_name: string;
+  state: SecurityBackupState;
+};
+
 export const securityBackupApi = {
   getState: (office_id: string, signal?: AbortSignal) =>
     securityBackupRequest<SecurityBackupState>('/state', { office_id }, { signal }),
@@ -196,6 +219,25 @@ export const securityBackupApi = {
 
   deleteBackup: (payload: { office_id: string; run_id: string; confirmed: true }) =>
     securityBackupRequest<SecurityBackupState>('/backup/delete', payload),
+
+  previewRestore: (payload: {
+    office_id: string;
+    password: string;
+    archive_base64: string;
+  }) =>
+    securityBackupRequest<RestorePreviewResponse>('/backup/restore/preview', payload, {
+      timeoutMs: 120_000,
+    }),
+
+  restore: (payload: {
+    office_id: string;
+    password: string;
+    archive_base64: string;
+    confirmed: true;
+  }) =>
+    securityBackupRequest<RestoreExecuteResponse>('/backup/restore', payload, {
+      timeoutMs: 180_000,
+    }),
 
   previewCleanup: (office_id: string, min_age_days?: number, signal?: AbortSignal) =>
     securityBackupRequest<CleanupPreview>(

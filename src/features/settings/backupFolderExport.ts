@@ -19,9 +19,15 @@ type WindowWithDirectoryPicker = Window & {
   }) => Promise<DirectoryHandleLike>;
 };
 
-export type ExportSaveResult =
-  | { cancelled: true }
-  | { cancelled: false; method: 'folder' | 'download'; folderName: string | null };
+export type BackupFolder = {
+  name: string;
+  writeFile: (fileName: string, bytes: Uint8Array) => Promise<void>;
+};
+
+export type BackupFolderSelection =
+  | { kind: 'picked'; folder: BackupFolder }
+  | { kind: 'cancelled' }
+  | { kind: 'unsupported' };
 
 export function supportsLocalFolderPicker(): boolean {
   if (typeof window === 'undefined') return false;
@@ -37,7 +43,49 @@ export function base64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
-export function triggerEncryptedFileDownload(fileName: string, bytes: Uint8Array): void {
+/**
+ * Opens the folder picker immediately, while the click still counts as a user gesture.
+ * The encrypted .jnbak is written into the chosen folder only after the server produces it,
+ * so the password-protected file never goes through the browser download folder first.
+ */
+export async function pickBackupFolder(): Promise<BackupFolderSelection> {
+  const picker =
+    typeof window !== 'undefined'
+      ? (window as WindowWithDirectoryPicker).showDirectoryPicker
+      : undefined;
+  if (typeof picker !== 'function') return { kind: 'unsupported' };
+
+  try {
+    const dir = await picker({
+      id: 'escritorio-jn-backups',
+      mode: 'readwrite',
+      startIn: 'documents',
+    });
+    return {
+      kind: 'picked',
+      folder: {
+        name: dir.name,
+        writeFile: async (fileName: string, bytes: Uint8Array) => {
+          const handle = await dir.getFileHandle(fileName, { create: true });
+          const stream = await handle.createWritable();
+          try {
+            await stream.write(bytes);
+          } finally {
+            await stream.close();
+          }
+        },
+      },
+    };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { kind: 'cancelled' };
+    }
+    // Iframe/permission policy refuses the picker: caller falls back to a direct download
+    return { kind: 'unsupported' };
+  }
+}
+
+export function downloadBackupFile(fileName: string, bytes: Uint8Array): void {
   const safeBytes = new Uint8Array(bytes.byteLength);
   safeBytes.set(bytes);
   const blob = new Blob([safeBytes.buffer], { type: 'application/octet-stream' });
@@ -50,55 +98,6 @@ export function triggerEncryptedFileDownload(fileName: string, bytes: Uint8Array
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5_000);
-}
-
-/**
- * Saves the password-encrypted .jnbak file (and companion SHA-256 receipt) into a
- * user-selected local folder via File System Access API when supported, or seamlessly
- * downloads the encrypted .jnbak file on mobile/browsers without directory picking.
- */
-export async function saveBackupToFolderOrDownload(input: {
-  fileName: string;
-  archiveBase64: string;
-  readmeText: string;
-  preferFolderPicker: boolean;
-}): Promise<ExportSaveResult> {
-  const bytes = base64ToUint8Array(input.archiveBase64);
-  const picker =
-    input.preferFolderPicker && typeof window !== 'undefined'
-      ? (window as WindowWithDirectoryPicker).showDirectoryPicker
-      : undefined;
-
-  if (typeof picker === 'function') {
-    try {
-      const dir = await picker({
-        id: 'escritorio-jn-backups',
-        mode: 'readwrite',
-        startIn: 'documents',
-      });
-
-      const backupHandle = await dir.getFileHandle(input.fileName, { create: true });
-      const backupStream = await backupHandle.createWritable();
-      await backupStream.write(bytes);
-      await backupStream.close();
-
-      const receiptName = `${input.fileName.replace(/\.jnbak$/i, '')}-comprovante.txt`;
-      const receiptHandle = await dir.getFileHandle(receiptName, { create: true });
-      const receiptStream = await receiptHandle.createWritable();
-      await receiptStream.write(input.readmeText);
-      await receiptStream.close();
-
-      return { cancelled: false, method: 'folder', folderName: dir.name };
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return { cancelled: true };
-      }
-      // Fall back to direct encrypted download if blocked by iframe/browser policy
-    }
-  }
-
-  triggerEncryptedFileDownload(input.fileName, bytes);
-  return { cancelled: false, method: 'download', folderName: null };
 }
 
 export async function readFileAsBase64(file: File): Promise<string> {

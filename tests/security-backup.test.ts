@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import {
+  CLEANUP_CATEGORY_IDS,
   computeSecurityPosture,
   defaultSecurityBackupPolicy,
   formatBytesPtBr,
@@ -19,18 +20,20 @@ import {
 import { hasSuspiciousPayload } from '../server/security/shield';
 
 const sampleSnapshot: BackupSnapshotPayload = {
-  version: 1,
+  version: 2,
   office_id: '11111111-1111-4111-8111-111111111111',
   office_name: 'Escritório JN',
   exported_at: '2026-11-30T12:00:00.000Z',
   tables: {
-    customers: [{ id: 'c1', name: 'Maria Silva' }],
-    requests: [{ id: 'r1', status: 'aberto' }],
+    'public.customers': [{ id: 'c1', name: 'Maria Silva', office_id: '11111111-1111-4111-8111-111111111111' }],
+    'public.requests': [{ id: 'r1', status: 'aberto', office_id: '11111111-1111-4111-8111-111111111111' }],
   },
   summary: {
     records_count: 2,
     files_count: 0,
-    tables_included: ['customers', 'requests'],
+    tables_count: 2,
+    tables_included: ['public.customers', 'public.requests'],
+    restorable: true,
   },
 };
 
@@ -55,6 +58,18 @@ test('validCleanupCategories rejects empty, duplicate, or unknown categories', (
   assert.equal(validCleanupCategories([]), false);
   assert.equal(validCleanupCategories(['expired_invitations', 'expired_invitations']), false);
   assert.equal(validCleanupCategories(['customers']), false);
+});
+
+test('cleanup catalog only offers categories the database can actually delete', () => {
+  // request_archive_commands possui gatilho imutável: limpá-lo abortava a transação inteira.
+  assert.equal((CLEANUP_CATEGORY_IDS as readonly string[]).includes('archived_closed_records'), false);
+  assert.deepEqual([...CLEANUP_CATEGORY_IDS], [
+    'expired_invitations',
+    'old_read_notifications',
+    'quarantined_rejected_files',
+    'archived_temp_logs',
+  ]);
+  assert.equal(validCleanupCategories([...CLEANUP_CATEGORY_IDS]), true);
 });
 
 test('computeSecurityPosture yields 100/100 when all controls and fresh DB vault backup are active', () => {
@@ -105,6 +120,21 @@ test('packBackupForVault supports signed gzip envelope when encryption is disabl
   assert.ok(packed.fileName.endsWith('.json'));
   const unpacked = unpackBackupFromVault(packed.buffer, packed.sha256);
   assert.deepEqual(unpacked, sampleSnapshot);
+});
+
+test('legacy version-1 snapshots stay readable by unpackBackupWithPassword', () => {
+  const legacy: BackupSnapshotPayload = {
+    version: 1,
+    office_id: sampleSnapshot.office_id,
+    office_name: sampleSnapshot.office_name,
+    exported_at: sampleSnapshot.exported_at,
+    tables: { customers: [{ id: 'c1' }], files_manifest: [] },
+    summary: { records_count: 1, files_count: 0, tables_included: ['customers', 'files_manifest'] },
+  };
+  const exported = packBackupWithPassword(legacy, 'SuperAdmin#2026!');
+  const opened = unpackBackupWithPassword(exported.buffer, 'SuperAdmin#2026!', exported.sha256);
+  assert.equal(opened.snapshot.version, 1);
+  assert.deepEqual(opened.snapshot.tables.customers, [{ id: 'c1' }]);
 });
 
 test('packBackupWithPassword and unpackBackupWithPassword encrypt with Super Admin login password and reject wrong password', () => {

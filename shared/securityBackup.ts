@@ -4,15 +4,13 @@ export type CleanupCategoryId =
   | 'expired_invitations'
   | 'old_read_notifications'
   | 'quarantined_rejected_files'
-  | 'archived_temp_logs'
-  | 'archived_closed_records';
+  | 'archived_temp_logs';
 
 export const CLEANUP_CATEGORY_IDS: readonly CleanupCategoryId[] = [
   'expired_invitations',
   'old_read_notifications',
   'quarantined_rejected_files',
   'archived_temp_logs',
-  'archived_closed_records',
 ] as const;
 
 export type SecurityBackupPolicy = {
@@ -71,7 +69,7 @@ export type SecurityAlertEvent = {
 
 export type BackupRunRecord = {
   id: string;
-  trigger: 'manual' | 'pre_cleanup' | 'scheduled';
+  trigger: 'manual' | 'pre_cleanup' | 'scheduled' | 'pre_restore';
   status: 'verified' | 'uploaded' | 'failed';
   storage_target: 'database' | 'legacy_drive';
   file_name: string;
@@ -89,6 +87,23 @@ export type BackupRunRecord = {
   created_at: string;
   created_by_name: string | null;
   error_message: string | null;
+};
+
+export type RestoreTableEstimate = {
+  key: string;
+  table_name: string;
+  rows_in_file: number;
+  rows_current: number;
+};
+
+export type RestorePreview = {
+  observed_at: string;
+  tables_in_file: number;
+  rows_in_file: number;
+  rows_current: number;
+  rows_foreign_office: number;
+  tables_missing_from_file: string[];
+  tables: RestoreTableEstimate[];
 };
 
 export type CleanupCategoryEstimate = {

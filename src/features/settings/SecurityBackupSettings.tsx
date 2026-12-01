@@ -11,10 +11,12 @@ import {
   KeyRound,
   Lock,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import {
   defaultSecurityBackupPolicy,
@@ -28,14 +30,18 @@ import {
 } from '../../../shared/securityBackup';
 import { usePendingNavigation33 } from '../portalIntake/usePendingNavigation33';
 import {
+  base64ToUint8Array,
+  downloadBackupFile,
+  pickBackupFolder,
   readFileAsBase64,
-  saveBackupToFolderOrDownload,
   supportsLocalFolderPicker,
+  type BackupFolder,
 } from './backupFolderExport';
 import {
   securityBackupApi,
   SecurityBackupApiError,
   type ExportVerifyResponse,
+  type RestorePreviewResponse,
 } from './securityBackupApi';
 import './securityBackup.css';
 
@@ -53,6 +59,7 @@ type ConfirmDialogState =
   | { kind: 'execute_cleanup'; createBackupFirst: boolean }
   | { kind: 'export_backup'; backup: BackupRunRecord }
   | { kind: 'verify_export' }
+  | { kind: 'restore_backup' }
   | null;
 
 function formatDatePtBr(iso: string | null | undefined): string {
@@ -103,6 +110,12 @@ export function SecurityBackupSettings({
   // Exported file verification modal state
   const [verifyFile, setVerifyFile] = useState<File | null>(null);
   const [verifyResult, setVerifyResult] = useState<ExportVerifyResponse | null>(null);
+
+  // Restore-from-file modal state
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [restorePreviewResult, setRestorePreviewResult] =
+    useState<RestorePreviewResponse | null>(null);
+  const [restoreConfirmChecked, setRestoreConfirmChecked] = useState(false);
 
   const canPickFolder = supportsLocalFolderPicker();
   const dirtyPolicy =
@@ -161,6 +174,9 @@ export function SecurityBackupSettings({
     setModalError('');
     setVerifyFile(null);
     setVerifyResult(null);
+    setRestoreFile(null);
+    setRestorePreviewResult(null);
+    setRestoreConfirmChecked(false);
   }
 
   async function handleRunBackup() {
@@ -216,6 +232,19 @@ export function SecurityBackupSettings({
       return;
     }
     setModalError('');
+
+    // The folder must be chosen before any network await, otherwise the browser no longer
+    // treats the click as a user gesture and silently refuses the directory picker.
+    let folder: BackupFolder | null = null;
+    if (preferFolderPicker) {
+      const selection = await pickBackupFolder();
+      if (selection.kind === 'cancelled') {
+        setModalError('Seleção de pasta cancelada. O backup não foi exportado.');
+        return;
+      }
+      if (selection.kind === 'picked') folder = selection.folder;
+    }
+
     setError('');
     setNotice('');
     setBusy(true);
@@ -224,39 +253,87 @@ export function SecurityBackupSettings({
         office_id: office,
         run_id: backup.id,
         password: pwd,
-        folder_label: policyForm.export_folder_name,
+        folder_label: folder ? folder.name : policyForm.export_folder_name,
       });
+      const bytes = base64ToUint8Array(exported.archive_base64);
+      if (folder) {
+        await folder.writeFile(exported.file_name, bytes);
+      } else {
+        downloadBackupFile(exported.file_name, bytes);
+      }
       setAdminPassword('');
       setShowPassword(false);
       setState(exported.state);
-
-      const saved = await saveBackupToFolderOrDownload({
-        fileName: exported.file_name,
-        archiveBase64: exported.archive_base64,
-        readmeText: exported.readme_text,
-        preferFolderPicker,
-      });
-
       closeModal();
-      if (saved.cancelled) {
-        setNotice(
-          `Senha confirmada, mas a seleção da pasta foi cancelada. Clique novamente em "Exportar com senha" quando quiser salvar.`,
-        );
-        return;
-      }
-      if (saved.method === 'folder' && saved.folderName) {
-        setNotice(
-          `Backup protegido ${exported.file_name} e comprovante SHA-256 salvos na pasta "${saved.folderName}". Para abrir o arquivo, use a senha de login do super administrador.`,
-        );
-      } else {
-        setNotice(
-          `Backup protegido ${exported.file_name} baixado com criptografia baseada na senha de login do super administrador (SHA-256 ${exported.sha256.slice(0, 12)}).`,
-        );
-      }
+      setNotice(
+        folder
+          ? `Arquivo único ${exported.file_name} salvo na pasta "${folder.name}", já cifrado com a senha do super administrador. Use-o em "Restaurar do arquivo .jnbak".`
+          : `Arquivo único ${exported.file_name} baixado já cifrado com a senha do super administrador (SHA-256 ${exported.sha256.slice(0, 12)}). Use-o em "Restaurar do arquivo .jnbak".`,
+      );
     } catch (err) {
       setModalError(
         err instanceof Error ? err.message : 'Não foi possível exportar o backup com senha.',
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePreviewRestore() {
+    if (busy || blocked) return;
+    if (!restoreFile) {
+      setModalError('Selecione o arquivo .jnbak exportado anteriormente.');
+      return;
+    }
+    if (restoreFile.size > 24 * 1024 * 1024) {
+      setModalError('Arquivo acima do limite de restauração (24 MB).');
+      return;
+    }
+    if (adminPassword.length < 4) {
+      setModalError('Informe a senha usada na exportação do arquivo.');
+      return;
+    }
+    setModalError('');
+    setRestorePreviewResult(null);
+    setRestoreConfirmChecked(false);
+    setBusy(true);
+    try {
+      const archive_base64 = await readFileAsBase64(restoreFile);
+      const res = await securityBackupApi.previewRestore({
+        office_id: office,
+        password: adminPassword,
+        archive_base64,
+      });
+      setRestorePreviewResult(res);
+    } catch (err) {
+      setModalError(
+        err instanceof Error ? err.message : 'Não foi possível conferir o arquivo de restauração.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmRestore() {
+    if (busy || blocked || !restoreFile || !restorePreviewResult || !restoreConfirmChecked) return;
+    setModalError('');
+    setBusy(true);
+    try {
+      const archive_base64 = await readFileAsBase64(restoreFile);
+      const res = await securityBackupApi.restore({
+        office_id: office,
+        password: adminPassword,
+        archive_base64,
+        confirmed: true,
+      });
+      setState(res.state);
+      closeModal();
+      setReloadTick(n => n + 1);
+      setNotice(
+        `Banco restaurado a partir do arquivo: ${res.rows_inserted} registro(s) recuperado(s) em ${res.tables_restored} tabela(s). Estado anterior guardado no cofre como ${res.pre_restore_file_name}.`,
+      );
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Não foi possível restaurar o banco.');
     } finally {
       setBusy(false);
     }
@@ -631,7 +708,7 @@ export function SecurityBackupSettings({
                 <span className="sb-tag is-verified">Nativo · Sem conta externa</span>
               </div>
               <p className="sb-card-desc">
-                Os dados essenciais do escritório (clientes, solicitações, serviços, cobranças, caixa, arquivados e manifesto de anexos) são compactados, cifrados com AES-256-GCM e salvos diretamente no cofre protegido do banco. Ao exportar para uma pasta, o sistema exige e cifra o arquivo com a mesma senha de login do super administrador.
+                O banco do escritório é compactado, cifrado com AES-256-GCM e salvo no cofre protegido. A exportação gera um <strong>arquivo único .jnbak</strong>, já cifrado com a sua senha de login antes de ser gravado na pasta escolhida — é esse mesmo arquivo que restaura o banco em &ldquo;Restaurar do arquivo .jnbak&rdquo;.
               </p>
 
               <div className="sb-vault-bar">
@@ -669,6 +746,21 @@ export function SecurityBackupSettings({
                     }}
                   >
                     <FileCheck2 size={15} aria-hidden="true" /> Validar arquivo .jnbak
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy || blocked}
+                    onClick={() => {
+                      setModalError('');
+                      setAdminPassword('');
+                      setRestoreFile(null);
+                      setRestorePreviewResult(null);
+                      setRestoreConfirmChecked(false);
+                      setConfirmDialog({ kind: 'restore_backup' });
+                    }}
+                  >
+                    <RotateCcw size={15} aria-hidden="true" /> Restaurar do arquivo .jnbak
                   </button>
                 </div>
               </div>
@@ -1173,7 +1265,7 @@ export function SecurityBackupSettings({
                 anexos · {formatBytesPtBr(confirmDialog.backup.stored_bytes)}
               </span>
               <span>
-                Destino: {canPickFolder ? 'Pasta local à sua escolha (+ comprovante SHA-256)' : 'Download seguro para a pasta do dispositivo'}
+                Destino: {canPickFolder ? 'Pasta local à sua escolha (arquivo único .jnbak)' : 'Download seguro do arquivo único .jnbak'}
               </span>
             </div>
 
@@ -1329,6 +1421,139 @@ export function SecurityBackupSettings({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {confirmDialog?.kind === 'restore_backup' && (
+        <div
+          className="sb-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sb-restore-backup-title"
+        >
+          <div className="sb-modal-card">
+            <h2 id="sb-restore-backup-title">Restaurar banco a partir do arquivo .jnbak</h2>
+            <p>
+              Selecione o arquivo único <code>.jnbak</code> exportado e informe a senha usada na
+              exportação. O sistema confere o conteúdo antes de alterar qualquer registro e grava
+              uma cópia do estado atual no cofre do banco imediatamente antes de restaurar.
+            </p>
+            <p>
+              A restauração substitui os registros atuais das tabelas presentes no arquivo. Dados
+              fora dessas tabelas permanecem intactos.
+            </p>
+
+            <label className="team-field" style={{ margin: 0 }}>
+              Arquivo de backup (.jnbak)
+              <input
+                type="file"
+                accept=".jnbak,application/octet-stream"
+                disabled={busy}
+                onChange={e => {
+                  setRestoreFile(e.target.files?.[0] ?? null);
+                  setRestorePreviewResult(null);
+                  setRestoreConfirmChecked(false);
+                  setModalError('');
+                }}
+              />
+            </label>
+
+            <label className="team-field" style={{ margin: 0 }}>
+              Senha usada na exportação
+              <div className="sb-password-row">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="off"
+                  placeholder="Digite a senha de proteção do arquivo"
+                  value={adminPassword}
+                  disabled={busy}
+                  required
+                  minLength={4}
+                  onChange={e => {
+                    setAdminPassword(e.target.value);
+                    setRestorePreviewResult(null);
+                    setRestoreConfirmChecked(false);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="sb-eye-button"
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  onClick={() => setShowPassword(v => !v)}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </label>
+
+            {modalError && (
+              <p role="alert" className="form-feedback error" style={{ margin: 0 }}>
+                {modalError}
+              </p>
+            )}
+
+            {restorePreviewResult && (
+              <div className="sb-verify-ok">
+                <strong>
+                  <CheckCircle2 size={15} aria-hidden="true" /> Arquivo desbloqueado e conferido
+                </strong>
+                <span>Escritório: {restorePreviewResult.office_name}</span>
+                <span>Gerado em: {formatDatePtBr(restorePreviewResult.exported_at)}</span>
+                <span>
+                  Conteúdo: {restorePreviewResult.preview.rows_in_file} registro(s) em{' '}
+                  {restorePreviewResult.preview.tables_in_file} tabela(s)
+                </span>
+                <span>
+                  No banco agora: {restorePreviewResult.preview.rows_current} registro(s) nas
+                  mesmas tabelas
+                </span>
+                <span>
+                  SHA-256: <span className="sb-hash">{restorePreviewResult.sha256.slice(0, 24)}…</span>
+                </span>
+                {restorePreviewResult.preview.rows_foreign_office > 0 && (
+                  <span>
+                    Atenção: o arquivo contém {restorePreviewResult.preview.rows_foreign_office}{' '}
+                    registro(s) de outro escritório e será recusado.
+                  </span>
+                )}
+              </div>
+            )}
+
+            <label className="sb-toggle-row">
+              <input
+                type="checkbox"
+                checked={restoreConfirmChecked}
+                disabled={busy || !restorePreviewResult}
+                onChange={e => setRestoreConfirmChecked(e.target.checked)}
+              />
+              <span>
+                Confirmo a restauração do banco a partir deste arquivo, ciente de que os
+                registros atuais das tabelas incluídas serão substituídos.
+              </span>
+            </label>
+
+            <div className="sb-actions-row">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy || !restoreFile || adminPassword.length < 4}
+                onClick={() => void handlePreviewRestore()}
+              >
+                <Upload size={15} aria-hidden="true" /> Conferir arquivo
+              </button>
+              <button
+                type="button"
+                className="sb-danger-button"
+                disabled={busy || !restorePreviewResult || !restoreConfirmChecked}
+                onClick={() => void handleConfirmRestore()}
+              >
+                <RotateCcw size={15} aria-hidden="true" /> Restaurar banco agora
+              </button>
+              <button type="button" className="team-text-button" disabled={busy} onClick={closeModal}>
+                Cancelar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

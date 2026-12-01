@@ -16,7 +16,8 @@ const SCRYPT_P = 1;
 const SCRYPT_KEY_LEN = 32;
 
 export type BackupSnapshotPayload = {
-  version: 1;
+  /** 2 = snapshot completo por tabela (schema.table); 1 = cofre legado de 7 tabelas. */
+  version: 1 | 2;
   office_id: string;
   office_name: string;
   exported_at: string;
@@ -25,6 +26,10 @@ export type BackupSnapshotPayload = {
     records_count: number;
     files_count: number;
     tables_included: string[];
+    tables_count?: number;
+    uncovered_tables?: string[];
+    restorable?: boolean;
+    storage_objects_included?: boolean;
   };
 };
 

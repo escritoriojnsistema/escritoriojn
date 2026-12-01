@@ -385,6 +385,265 @@ securityBackupRouter.post(
   },
 );
 
+type RestoreBody = {
+  office_id: string;
+  password: string;
+  archive_base64: string;
+  confirmed?: boolean;
+};
+
+function readRestoreBody(
+  req: Request,
+  res: Response,
+  options: { requireConfirmed: boolean },
+): RestoreBody | null {
+  const b = req.body as Record<string, unknown>;
+  const allowedFields = options.requireConfirmed
+    ? ['office_id', 'password', 'archive_base64', 'confirmed']
+    : ['office_id', 'password', 'archive_base64'];
+  if (
+    Object.keys(req.query).length ||
+    !fields(b, allowedFields) ||
+    !uuid(b.office_id) ||
+    typeof b.password !== 'string' ||
+    b.password.length < 4 ||
+    b.password.length > 256 ||
+    typeof b.archive_base64 !== 'string' ||
+    b.archive_base64.length < 32 ||
+    (options.requireConfirmed && b.confirmed !== true)
+  ) {
+    errorResponse(
+      res,
+      422,
+      'SECURITY_BACKUP_VALIDATION',
+      options.requireConfirmed
+        ? 'Selecione o arquivo .jnbak, informe a senha e confirme a restauração.'
+        : 'Selecione o arquivo .jnbak e informe a senha usada na exportação.',
+    );
+    return null;
+  }
+  return b as RestoreBody;
+}
+
+function restoreFailure(res: Response, err: unknown) {
+  if (err instanceof Error && err.message === 'BACKUP_WRONG_PASSWORD') {
+    errorResponse(res, 401, 'BACKUP_WRONG_PASSWORD', 'Senha incorreta para este arquivo de backup.');
+    return;
+  }
+  if (
+    err instanceof Error &&
+    ['BACKUP_INVALID_FORMAT', 'BACKUP_INNER_HASH_MISMATCH', 'BACKUP_HASH_MISMATCH'].includes(
+      err.message,
+    )
+  ) {
+    errorResponse(
+      res,
+      422,
+      'BACKUP_INVALID_FILE',
+      'O arquivo selecionado não é um backup protegido válido do Escritório JN.',
+    );
+    return;
+  }
+  if (err && typeof err === 'object' && 'code' in err) {
+    const rpcError = err as { code?: string; message?: string };
+    if (rpcError.message?.includes('PRE_RESTORE_BACKUP_REQUIRED')) {
+      errorResponse(
+        res,
+        409,
+        'PRE_RESTORE_BACKUP_REQUIRED',
+        'Não foi possível gravar a cópia de segurança do estado atual antes de restaurar. Tente novamente.',
+      );
+      return;
+    }
+    if (rpcError.message?.includes('RESTORE_IN_PROGRESS')) {
+      errorResponse(
+        res,
+        409,
+        'RESTORE_IN_PROGRESS',
+        'Outra restauração está em andamento para este escritório. Aguarde alguns instantes.',
+      );
+      return;
+    }
+    if (rpcError.message?.includes('RESTORE_SCOPE_MISMATCH')) {
+      errorResponse(
+        res,
+        422,
+        'RESTORE_SCOPE_MISMATCH',
+        'O arquivo contém registros de outro escritório. A restauração foi cancelada sem alterar dados.',
+      );
+      return;
+    }
+    mapRpcError(res, rpcError, 'Não foi possível restaurar o banco a partir do arquivo.');
+    return;
+  }
+  errorResponse(res, 503, 'RESTORE_FAILED', 'Não foi possível restaurar o banco a partir do arquivo.');
+}
+
+// Restore routes accept a larger body because they receive the encrypted .jnbak file
+securityBackupRouter.post(
+  '/backup/restore/preview',
+  (req, res, next) => {
+    if (!req.is('application/json')) {
+      errorResponse(res, 415, 'SECURITY_BACKUP_MEDIA', 'Envie um corpo JSON.');
+      return;
+    }
+    next();
+  },
+  json({ limit: '32mb' }),
+  payloadIntegrityShield,
+  async (req, res) => {
+    const body = readRestoreBody(req, res, { requireConfirmed: false });
+    if (!body) return;
+    const auth = res.locals.secBackupAuth as AuthContext;
+    const rateKey = passwordRateKey(req, auth.userId);
+    if (checkPasswordLockout(rateKey)) {
+      errorResponse(
+        res,
+        429,
+        'ADMIN_PASSWORD_LOCKED',
+        'Muitas tentativas incorretas de senha. Aguarde 15 minutos antes de tentar novamente.',
+      );
+      return;
+    }
+    try {
+      const rawBuffer = Buffer.from(body.archive_base64, 'base64');
+      const { snapshot, sha256 } = unpackBackupWithPassword(rawBuffer, body.password);
+      if (snapshot.office_id !== body.office_id) {
+        errorResponse(
+          res,
+          422,
+          'BACKUP_OFFICE_MISMATCH',
+          'Este arquivo pertence a outro escritório e não pode ser restaurado aqui.',
+        );
+        return;
+      }
+      clearPasswordFailure(rateKey);
+      const normalized = normalizeRestoreSnapshot(snapshot);
+      const { data, error } = await auth.client.rpc('security_backup_restore_preview', {
+        p_office_id: body.office_id,
+        p_snapshot: normalized,
+      });
+      if (error) {
+        mapRpcError(res, error, 'Não foi possível conferir o arquivo de restauração.');
+        return;
+      }
+      res.json({
+        data: {
+          sha256,
+          office_name: normalized.office_name,
+          exported_at: normalized.exported_at,
+          records_count: normalized.summary.records_count,
+          files_count: normalized.summary.files_count,
+          tables_included: normalized.summary.tables_included ?? [],
+          preview: data,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'BACKUP_WRONG_PASSWORD') {
+        const failures = registerPasswordFailure(rateKey);
+        try {
+          await auth.client.rpc('security_backup_log_event', {
+            p_office_id: body.office_id,
+            p_severity: failures >= 3 ? 'critical' : 'warning',
+            p_category: 'auth',
+            p_summary: `Prévia de restauração bloqueada: senha incorreta do arquivo (${failures}/${MAX_PASSWORD_FAILURES}).`,
+          });
+        } catch {
+          // Non-blocking audit persistence
+        }
+      }
+      restoreFailure(res, err);
+    }
+  },
+);
+
+securityBackupRouter.post(
+  '/backup/restore',
+  (req, res, next) => {
+    if (!req.is('application/json')) {
+      errorResponse(res, 415, 'SECURITY_BACKUP_MEDIA', 'Envie um corpo JSON.');
+      return;
+    }
+    next();
+  },
+  json({ limit: '32mb' }),
+  payloadIntegrityShield,
+  async (req, res) => {
+    const body = readRestoreBody(req, res, { requireConfirmed: true });
+    if (!body) return;
+    const auth = res.locals.secBackupAuth as AuthContext;
+    const rateKey = passwordRateKey(req, auth.userId);
+    if (checkPasswordLockout(rateKey)) {
+      errorResponse(
+        res,
+        429,
+        'ADMIN_PASSWORD_LOCKED',
+        'Muitas tentativas incorretas de senha. Aguarde 15 minutos antes de tentar novamente.',
+      );
+      return;
+    }
+    try {
+      const rawBuffer = Buffer.from(body.archive_base64, 'base64');
+      const { snapshot, sha256 } = unpackBackupWithPassword(rawBuffer, body.password);
+      if (snapshot.office_id !== body.office_id) {
+        errorResponse(
+          res,
+          422,
+          'BACKUP_OFFICE_MISMATCH',
+          'Este arquivo pertence a outro escritório e não pode ser restaurado aqui.',
+        );
+        return;
+      }
+      clearPasswordFailure(rateKey);
+      const normalized = normalizeRestoreSnapshot(snapshot);
+
+      // Snapshot of the current state is stored in the vault before any destructive step
+      const preRestore = await runDatabaseVaultBackup(auth, body.office_id, 'pre_restore');
+
+      const { data, error } = await auth.client.rpc('security_backup_restore_snapshot', {
+        p_office_id: body.office_id,
+        p_snapshot: normalized,
+        p_source_sha256: sha256,
+        p_pre_restore_backup_id: preRestore.run_id,
+      });
+      if (error) {
+        restoreFailure(res, error);
+        return;
+      }
+      const result = data as {
+        run_id: string;
+        tables_restored: number;
+        rows_deleted: number;
+        rows_inserted: number;
+        skipped_tables: string[];
+        ignored_tables: string[];
+        pre_restore_backup_id: string;
+        state: RawRpcState;
+      };
+      recordSecurityEvent(
+        'warning',
+        'backup',
+        `Banco de dados restaurado a partir do arquivo protegido: ${result.rows_inserted} registro(s) recuperado(s) em ${result.tables_restored} tabela(s).`,
+      );
+      res.json({
+        data: {
+          run_id: result.run_id,
+          tables_restored: result.tables_restored,
+          rows_deleted: result.rows_deleted,
+          rows_inserted: result.rows_inserted,
+          skipped_tables: result.skipped_tables ?? [],
+          ignored_tables: result.ignored_tables ?? [],
+          pre_restore_backup_id: result.pre_restore_backup_id,
+          pre_restore_file_name: preRestore.file_name,
+          state: enrichState(result.state),
+        },
+      });
+    } catch (err) {
+      restoreFailure(res, err);
+    }
+  },
+);
+
 securityBackupRouter.use(
   (req, res, next) => {
     if (!req.is('application/json')) {
@@ -451,10 +710,40 @@ securityBackupRouter.post('/policy', async (req, res) => {
   }
 });
 
+const LEGACY_SNAPSHOT_TABLE_MAP: Record<string, string> = {
+  customers: 'public.customers',
+  services: 'public.services',
+  requests: 'public.requests',
+  files_manifest: 'public.files',
+  charges: 'private.charges',
+  cash_sessions: 'private.cash_sessions',
+  request_archives: 'private.request_archives',
+};
+
+/**
+ * Normalizes a legacy version-1 snapshot (7 tables, no schema prefix) into the version-2
+ * layout used by the full restore engine, so arquivos .jnbak exportados antes da
+ * migração continue restauráveis.
+ */
+function normalizeRestoreSnapshot(snapshot: BackupSnapshotPayload): BackupSnapshotPayload {
+  if (snapshot.version === 2) return snapshot;
+  const tables: Record<string, unknown[]> = {};
+  for (const [legacyKey, target] of Object.entries(LEGACY_SNAPSHOT_TABLE_MAP)) {
+    const rows = (snapshot.tables ?? {})[legacyKey];
+    if (Array.isArray(rows)) tables[target] = rows;
+  }
+  return {
+    ...snapshot,
+    version: 2,
+    tables,
+    summary: { ...snapshot.summary, tables_count: Object.keys(tables).length },
+  };
+}
+
 async function runDatabaseVaultBackup(
   auth: AuthContext,
   officeId: string,
-  trigger: 'manual' | 'pre_cleanup',
+  trigger: 'manual' | 'pre_cleanup' | 'pre_restore',
 ): Promise<{
   run_id: string;
   file_name: string;
