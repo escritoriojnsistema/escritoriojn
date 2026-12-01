@@ -124,6 +124,7 @@ export type BackupExportResponse = {
   stored_bytes: number;
   records_count: number;
   files_count: number;
+  storage_objects_included: boolean;
   exported_at: string;
   archive_base64: string;
   readme_text: string;
@@ -156,6 +157,7 @@ export type RestorePreviewResponse = {
   records_count: number;
   files_count: number;
   tables_included: string[];
+  storage_objects_included: boolean;
   preview: RestorePreview;
 };
 

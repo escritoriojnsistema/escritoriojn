@@ -3,13 +3,11 @@ export type BackupFrequency = 'daily' | 'weekly' | 'manual';
 export type CleanupCategoryId =
   | 'expired_invitations'
   | 'old_read_notifications'
-  | 'quarantined_rejected_files'
   | 'archived_temp_logs';
 
 export const CLEANUP_CATEGORY_IDS: readonly CleanupCategoryId[] = [
   'expired_invitations',
   'old_read_notifications',
-  'quarantined_rejected_files',
   'archived_temp_logs',
 ] as const;
 

@@ -61,12 +61,13 @@ test('validCleanupCategories rejects empty, duplicate, or unknown categories', (
 });
 
 test('cleanup catalog only offers categories the database can actually delete', () => {
-  // request_archive_commands possui gatilho imutável: limpá-lo abortava a transação inteira.
+  // Anexos exigem exclusão física pelo worker do Storage, não tombstone de metadados.
+  // request_archive_commands possui gatilho imutável e não pode entrar nesta limpeza.
   assert.equal((CLEANUP_CATEGORY_IDS as readonly string[]).includes('archived_closed_records'), false);
+  assert.equal(validCleanupCategories(['quarantined_rejected_files']), false);
   assert.deepEqual([...CLEANUP_CATEGORY_IDS], [
     'expired_invitations',
     'old_read_notifications',
-    'quarantined_rejected_files',
     'archived_temp_logs',
   ]);
   assert.equal(validCleanupCategories([...CLEANUP_CATEGORY_IDS]), true);

@@ -535,6 +535,7 @@ securityBackupRouter.post(
           records_count: normalized.summary.records_count,
           files_count: normalized.summary.files_count,
           tables_included: normalized.summary.tables_included ?? [],
+          storage_objects_included: normalized.summary.storage_objects_included === true,
           preview: data,
         },
       });
@@ -983,6 +984,7 @@ securityBackupRouter.post('/backup/export', async (req, res) => {
         stored_bytes: exported.storedBytes,
         records_count: snapshot.summary.records_count,
         files_count: snapshot.summary.files_count,
+        storage_objects_included: snapshot.summary.storage_objects_included === true,
         exported_at: snapshot.exported_at,
         archive_base64: exported.buffer.toString('base64'),
         readme_text: exported.readmeText,
