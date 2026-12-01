@@ -1,5 +1,9 @@
 type DirectoryHandleLike = {
   name: string;
+  getDirectoryHandle: (
+    name: string,
+    options?: { create?: boolean },
+  ) => Promise<DirectoryHandleLike>;
   getFileHandle: (
     name: string,
     options?: { create?: boolean },
@@ -21,17 +25,30 @@ type WindowWithDirectoryPicker = Window & {
 
 export type BackupFolder = {
   name: string;
+  parentName: string;
   writeFile: (fileName: string, bytes: Uint8Array) => Promise<void>;
 };
 
 export type BackupFolderSelection =
   | { kind: 'picked'; folder: BackupFolder }
   | { kind: 'cancelled' }
-  | { kind: 'unsupported' };
+  | { kind: 'unsupported' }
+  | { kind: 'error'; message: string };
 
 export function supportsLocalFolderPicker(): boolean {
   if (typeof window === 'undefined') return false;
   return typeof (window as WindowWithDirectoryPicker).showDirectoryPicker === 'function';
+}
+
+function safeDirectoryName(value: string): string {
+  const cleaned = value
+    .normalize('NFKC')
+    .trim()
+    .replace(/[\\/<>:"|?*\u0000-\u001f]/g, '-')
+    .replace(/\.{2,}/g, '-')
+    .replace(/[. ]+$/g, '')
+    .slice(0, 72);
+  return cleaned || 'Backup Escritorio JN';
 }
 
 export function base64ToUint8Array(base64: string): Uint8Array {
@@ -44,11 +61,13 @@ export function base64ToUint8Array(base64: string): Uint8Array {
 }
 
 /**
- * Opens the folder picker immediately, while the click still counts as a user gesture.
- * The encrypted .jnbak is written into the chosen folder only after the server produces it,
- * so the password-protected file never goes through the browser download folder first.
+ * Opens the folder picker while the click still counts as a user gesture, then creates
+ * the configured subfolder before any network request. Only the encrypted .jnbak is written.
+ * The operating-system folder itself is not password-protected.
  */
-export async function pickBackupFolder(): Promise<BackupFolderSelection> {
+export async function pickBackupFolder(
+  configuredFolderName: string,
+): Promise<BackupFolderSelection> {
   const picker =
     typeof window !== 'undefined'
       ? (window as WindowWithDirectoryPicker).showDirectoryPicker
@@ -56,17 +75,21 @@ export async function pickBackupFolder(): Promise<BackupFolderSelection> {
   if (typeof picker !== 'function') return { kind: 'unsupported' };
 
   try {
-    const dir = await picker({
+    const root = await picker({
       id: 'escritorio-jn-backups',
       mode: 'readwrite',
       startIn: 'documents',
     });
+    const target = await root.getDirectoryHandle(safeDirectoryName(configuredFolderName), {
+      create: true,
+    });
     return {
       kind: 'picked',
       folder: {
-        name: dir.name,
+        name: target.name,
+        parentName: root.name,
         writeFile: async (fileName: string, bytes: Uint8Array) => {
-          const handle = await dir.getFileHandle(fileName, { create: true });
+          const handle = await target.getFileHandle(fileName, { create: true });
           const stream = await handle.createWritable();
           try {
             await stream.write(bytes);
@@ -80,8 +103,10 @@ export async function pickBackupFolder(): Promise<BackupFolderSelection> {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return { kind: 'cancelled' };
     }
-    // Iframe/permission policy refuses the picker: caller falls back to a direct download
-    return { kind: 'unsupported' };
+    return {
+      kind: 'error',
+      message: 'Não foi possível criar ou acessar a pasta de backup escolhida. Verifique a permissão do navegador e tente novamente.',
+    };
   }
 }
 
