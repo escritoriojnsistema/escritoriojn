@@ -63,6 +63,8 @@ export type SecurityAlertEvent = {
   severity: 'info' | 'warning' | 'critical';
   category: 'auth' | 'rate_limit' | 'payload' | 'backup' | 'cleanup' | 'policy';
   summary: string;
+  archived_at?: string | null;
+  archived_by_name?: string | null;
 };
 
 export type BackupRunRecord = {
@@ -85,6 +87,8 @@ export type BackupRunRecord = {
   created_at: string;
   created_by_name: string | null;
   error_message: string | null;
+  archived_at?: string | null;
+  archived_by_name?: string | null;
 };
 
 export type RestoreTableEstimate = {
@@ -133,6 +137,8 @@ export type CleanupRunRecord = {
   verified_backup_id: string | null;
   verified_backup_sha256: string | null;
   status: 'completed' | 'partial' | 'blocked';
+  archived_at?: string | null;
+  archived_by_name?: string | null;
 };
 
 export type ServerUsageSnapshot = {
@@ -154,11 +160,24 @@ export type SecurityBackupState = {
   checks: SecurityPostureCheck[];
   usage: ServerUsageSnapshot;
   alerts: SecurityAlertEvent[];
+  archived_events_count?: number;
   backups: BackupRunRecord[];
   backups_total: number;
+  archived_backups_count?: number;
   cleanups: CleanupRunRecord[];
   cleanups_total: number;
+  archived_cleanups_count?: number;
   last_verified_backup: BackupRunRecord | null;
+};
+
+export type SecurityBackupArchivedState = {
+  observed_at: string;
+  events: SecurityAlertEvent[];
+  events_total: number;
+  cleanups: CleanupRunRecord[];
+  cleanups_total: number;
+  backups: BackupRunRecord[];
+  backups_total: number;
 };
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -209,6 +228,20 @@ export function validCleanupCategories(value: unknown): value is CleanupCategory
     if (typeof item !== 'string' || !CLEANUP_CATEGORY_IDS.includes(item as CleanupCategoryId)) {
       return false;
     }
+    if (seen.has(item)) return false;
+    seen.add(item);
+  }
+  return true;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function validOptionalUuidArray(value: unknown, maxLen = 100): value is string[] | undefined {
+  if (value === undefined || value === null) return true;
+  if (!Array.isArray(value) || value.length > maxLen) return false;
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== 'string' || !UUID_RE.test(item)) return false;
     if (seen.has(item)) return false;
     seen.add(item);
   }

@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  Archive,
   CheckCircle2,
   Database,
   Eye,
@@ -14,7 +16,6 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -25,9 +26,12 @@ import {
   type BackupRunRecord,
   type CleanupCategoryId,
   type CleanupPreview,
+  type CleanupRunRecord,
+  type SecurityAlertEvent,
   type SecurityBackupPolicy,
   type SecurityBackupState,
 } from '../../../shared/securityBackup';
+import { paths } from '../../app/routes';
 import { usePendingNavigation33 } from '../portalIntake/usePendingNavigation33';
 import {
   base64ToUint8Array,
@@ -86,7 +90,7 @@ export function SecurityBackupSettings({
   });
   const [policyAttempt, setPolicyAttempt] = useState<PolicyAttempt>();
 
-  const [cleanupPreview, setCleanupPreview] = useState<CleanupPreview | null>(null);
+  const [cleanupEstimate, setCleanupEstimate] = useState<CleanupPreview | null>(null);
   const [selectedCategories, setSelectedCategories] = useState<CleanupCategoryId[]>([
     'expired_invitations',
     'old_read_notifications',
@@ -155,8 +159,8 @@ export function SecurityBackupSettings({
     const controller = new AbortController();
     void securityBackupApi
       .previewCleanup(office, cleanupAgeDays, controller.signal)
-      .then(preview => {
-        if (!controller.signal.aborted) setCleanupPreview(preview);
+      .then(estimate => {
+        if (!controller.signal.aborted) setCleanupEstimate(estimate);
       })
       .catch(err => {
         if (!controller.signal.aborted && err instanceof Error) {
@@ -215,6 +219,84 @@ export function SecurityBackupSettings({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível verificar a cópia no banco.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleArchiveEvents(event?: SecurityAlertEvent) {
+    if (busy || blocked) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const res = await securityBackupApi.archiveEvents(
+        event ? { office_id: office, event_ids: [event.id] } : { office_id: office },
+      );
+      setState(res.state);
+      setNotice(
+        res.archived_count > 0
+          ? `${res.archived_count} evento(s) de segurança enviado(s) para Arquivados.`
+          : 'Nenhum evento pendente para arquivar.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível enviar os eventos de segurança para Arquivados.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleArchiveCleanups(run?: CleanupRunRecord) {
+    if (busy || blocked) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const res = await securityBackupApi.archiveCleanups(
+        run ? { office_id: office, cleanup_ids: [run.id] } : { office_id: office },
+      );
+      setState(res.state);
+      setNotice(
+        res.archived_count > 0
+          ? `${res.archived_count} registro(s) do histórico de limpezas enviado(s) para Arquivados.`
+          : 'Nenhum registro de limpeza pendente para arquivar.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível enviar o histórico de limpezas para Arquivados.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleArchiveBackups(backup?: BackupRunRecord) {
+    if (busy || blocked) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const res = await securityBackupApi.archiveBackups(
+        backup ? { office_id: office, backup_ids: [backup.id] } : { office_id: office },
+      );
+      setState(res.state);
+      setNotice(
+        res.archived_count > 0
+          ? `${res.archived_count} registro(s) de backup enviado(s) para Arquivados.`
+          : 'Nenhum registro de backup pendente para arquivar.',
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível enviar o registro de backup para Arquivados.',
+      );
     } finally {
       setBusy(false);
     }
@@ -403,26 +485,12 @@ export function SecurityBackupSettings({
     }
   }
 
-  async function handleRefreshCleanupPreview() {
-    if (busy || blocked) return;
-    setError('');
-    setNotice('');
-    setBusy(true);
-    try {
-      const preview = await securityBackupApi.previewCleanup(office, cleanupAgeDays);
-      setCleanupPreview(preview);
-      setNotice('Simulação de limpeza atualizada sem remover nenhum registro.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível simular a limpeza.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleConfirmExecuteCleanup(createBackupFirst: boolean) {
     if (busy || blocked || selectedCategories.length === 0) return;
     if (selectedItemsTotal <= 0) {
-      setError('Nenhum registro elegível foi encontrado na prévia. Atualize a prévia ou ajuste o prazo antes de executar a limpeza.');
+      setError(
+        'Nenhum registro elegível foi encontrado para o prazo informado. Ajuste a idade mínima em dias antes de executar a limpeza.',
+      );
       return;
     }
     closeModal();
@@ -441,11 +509,11 @@ export function SecurityBackupSettings({
       setReloadTick(n => n + 1);
       setNotice(
         res.removed_items > 0
-          ? `Limpeza executada no banco: ${res.removed_items} registro(s) removido(s). Tamanho lógico estimado associado aos registros: ${formatBytesPtBr(res.freed_bytes)}. O espaço físico é recuperado conforme a manutenção do PostgreSQL.`
-          : 'A execução foi concluída, mas nenhum registro continuava elegível no momento da operação. Nenhum dado foi removido.',
+          ? `Limpeza executada no banco: ${res.removed_items} registro(s) removido(s) (${formatBytesPtBr(res.freed_bytes)} em dados lógicos estimados).`
+          : 'A execução foi concluída sem registros elegíveis para remoção.',
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível concluir a limpeza segura.');
+      setError(err instanceof Error ? err.message : 'Não foi possível concluir a limpeza do banco.');
     } finally {
       setBusy(false);
     }
@@ -491,7 +559,7 @@ export function SecurityBackupSettings({
   }
 
   function toggleCategory(id: CleanupCategoryId) {
-    const estimate = cleanupPreview?.categories.find(cat => cat.id === id);
+    const estimate = cleanupEstimate?.categories.find(cat => cat.id === id);
     if (!estimate || estimate.count <= 0) return;
     setSelectedCategories(prev =>
       prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id],
@@ -502,7 +570,7 @@ export function SecurityBackupSettings({
     !state ? '' : state.score >= 85 ? 'is-good' : state.score >= 60 ? 'is-warn' : 'is-danger';
 
   const selectedEstimates =
-    cleanupPreview?.categories.filter(cat => selectedCategories.includes(cat.id)) ?? [];
+    cleanupEstimate?.categories.filter(cat => selectedCategories.includes(cat.id)) ?? [];
   const selectedItemsTotal = selectedEstimates.reduce((sum, c) => sum + c.count, 0);
   const selectedBytesTotal = selectedEstimates.reduce((sum, c) => sum + c.reclaimable_bytes, 0);
 
@@ -514,6 +582,8 @@ export function SecurityBackupSettings({
   const needsBackupBeforeCleanup =
     Boolean(state?.policy.require_verified_backup_before_cleanup ?? true) ||
     selectedEstimates.some(c => c.requires_backup);
+
+  const archivesLinkState = { office_id: office, tab: 'security-backup' };
 
   return (
     <section aria-label="Segurança e Backup" className="sb-root">
@@ -543,7 +613,7 @@ export function SecurityBackupSettings({
           disabled={dirtyPolicy || locked}
           onClick={() => setTab('cleanup')}
         >
-          Limpeza segura
+          Limpeza do banco
         </button>
         <button
           type="button"
@@ -574,7 +644,7 @@ export function SecurityBackupSettings({
             <div className="sb-kpi-grid">
               <div className="sb-kpi-card">
                 <span className="sb-kpi-label">
-                  <ShieldCheck size={14} aria-hidden="true" /> Índice de segurança
+                  <ShieldCheck size={13} aria-hidden="true" /> Índice de segurança
                 </span>
                 <strong className={`sb-kpi-value ${scoreTone}`}>
                   {state ? `${state.score}/100` : '—'}
@@ -590,7 +660,7 @@ export function SecurityBackupSettings({
 
               <div className="sb-kpi-card">
                 <span className="sb-kpi-label">
-                  <Database size={14} aria-hidden="true" /> Cofre no Banco
+                  <Database size={13} aria-hidden="true" /> Cofre no Banco
                 </span>
                 <strong className="sb-kpi-value">
                   {state?.last_verified_backup ? 'Verificado' : 'Pendente'}
@@ -604,7 +674,7 @@ export function SecurityBackupSettings({
 
               <div className="sb-kpi-card">
                 <span className="sb-kpi-label">
-                  <KeyRound size={14} aria-hidden="true" /> Exportação com senha
+                  <KeyRound size={13} aria-hidden="true" /> Exportação com senha
                 </span>
                 <strong className="sb-kpi-value">
                   {state?.usage.encryption_key_configured ? 'Dupla camada' : 'Senha ativa'}
@@ -618,7 +688,7 @@ export function SecurityBackupSettings({
 
               <div className="sb-kpi-card">
                 <span className="sb-kpi-label">
-                  <Sparkles size={14} aria-hidden="true" /> Espaço recuperável
+                  <HardDrive size={13} aria-hidden="true" /> Espaço recuperável
                 </span>
                 <strong className="sb-kpi-value">
                   {state ? formatBytesPtBr(state.usage.reclaimable_bytes) : '—'}
@@ -635,77 +705,123 @@ export function SecurityBackupSettings({
               <article className="sb-card">
                 <div className="sb-card-head">
                   <h2>
-                    <ShieldCheck size={18} aria-hidden="true" /> Blindagem do sistema
+                    <ShieldCheck size={17} aria-hidden="true" /> Blindagem do sistema
                   </h2>
                   <button
                     type="button"
-                    className="team-text-button"
+                    className="sb-archive-btn"
                     disabled={busy || blocked}
                     onClick={() => setReloadTick(n => n + 1)}
                   >
-                    <RefreshCw size={14} aria-hidden="true" /> Atualizar
+                    <RefreshCw size={13} aria-hidden="true" /> Atualizar
                   </button>
                 </div>
-                <ul className="sb-check-list">
-                  {(state?.checks ?? []).map(check => (
-                    <li key={check.id} className="sb-check-item">
-                      <span className={`sb-check-dot is-${check.status}`} aria-hidden="true">
-                        {check.status === 'ok' ? (
-                          <CheckCircle2 size={14} />
-                        ) : check.status === 'warning' ? (
-                          <AlertTriangle size={14} />
-                        ) : (
-                          <ShieldAlert size={14} />
-                        )}
-                      </span>
-                      <div className="sb-check-copy">
-                        <strong>{check.title}</strong>
-                        <span>{check.detail}</span>
-                      </div>
-                    </li>
-                  ))}
-                  {!state && (
-                    <li className="sb-empty">
-                      Nenhuma verificação de segurança disponível para este escritório.
-                    </li>
-                  )}
-                </ul>
+                <div className="sb-scroll-list">
+                  <ul className="sb-check-list">
+                    {(state?.checks ?? []).map(check => (
+                      <li key={check.id} className="sb-check-item">
+                        <span className={`sb-check-dot is-${check.status}`} aria-hidden="true">
+                          {check.status === 'ok' ? (
+                            <CheckCircle2 size={13} />
+                          ) : check.status === 'warning' ? (
+                            <AlertTriangle size={13} />
+                          ) : (
+                            <ShieldAlert size={13} />
+                          )}
+                        </span>
+                        <div className="sb-check-copy">
+                          <strong>{check.title}</strong>
+                          <span>{check.detail}</span>
+                        </div>
+                      </li>
+                    ))}
+                    {!state && (
+                      <li className="sb-empty">
+                        Nenhuma verificação de segurança disponível para este escritório.
+                      </li>
+                    )}
+                  </ul>
+                </div>
               </article>
 
               <article className="sb-card">
                 <div className="sb-card-head">
                   <h2>
-                    <ShieldAlert size={18} aria-hidden="true" /> Eventos de segurança
+                    <ShieldAlert size={17} aria-hidden="true" /> Eventos de segurança
                   </h2>
+                  <div className="sb-card-head-actions">
+                    {state && state.alerts.length > 0 && (
+                      <button
+                        type="button"
+                        className="sb-archive-btn"
+                        disabled={busy || blocked}
+                        onClick={() => void handleArchiveEvents()}
+                      >
+                        <Archive size={13} aria-hidden="true" /> Enviar para arquivados
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <p className="sb-card-desc">
-                  Monitoramento em tempo real de senhas incorretas, bloqueios por IP, backups no banco, exportações em pasta e limpezas.
-                </p>
                 {state && state.alerts.length > 0 ? (
                   <>
-                    <ul className="sb-event-list">
-                      {state.alerts.map(alert => (
-                        <li key={alert.id} className="sb-event-item">
-                          <div className="sb-event-main">
-                            <strong>{alert.summary}</strong>
-                            <small>{formatDatePtBr(alert.occurred_at)}</small>
-                          </div>
-                          <span className={`sb-tag is-${alert.severity}`}>
-                            {alert.severity === 'critical'
-                              ? 'Crítico'
-                              : alert.severity === 'warning'
-                                ? 'Atenção'
-                                : 'Registro'}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="sb-scroll-list">
+                      <ul className="sb-event-list">
+                        {state.alerts.map(alert => (
+                          <li key={alert.id} className="sb-event-item">
+                            <div className="sb-event-main">
+                              <strong>{alert.summary}</strong>
+                              <small>{formatDatePtBr(alert.occurred_at)}</small>
+                            </div>
+                            <div className="sb-item-side">
+                              <span className={`sb-tag is-${alert.severity}`}>
+                                {alert.severity === 'critical'
+                                  ? 'Crítico'
+                                  : alert.severity === 'warning'
+                                    ? 'Atenção'
+                                    : 'Registro'}
+                              </span>
+                              <button
+                                type="button"
+                                className="sb-archive-icon-btn"
+                                disabled={busy || blocked}
+                                title="Enviar evento para Arquivados"
+                                onClick={() => void handleArchiveEvents(alert)}
+                              >
+                                <Archive size={12} aria-hidden="true" /> Arquivar
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                     <div className="settings-list-footer">
-                      {state.alerts.length} evento(s) recente(s) exibido(s)
+                      <span>{state.alerts.length} evento(s) ativo(s)</span>
+                      {(state.archived_events_count ?? 0) > 0 && (
+                        <Link
+                          to={paths.settingsArchives}
+                          state={archivesLinkState}
+                          className="sb-archive-link"
+                        >
+                          Ver {state.archived_events_count} em Arquivados
+                        </Link>
+                      )}
                     </div>
                   </>
                 ) : (
-                  <p className="sb-empty">Nenhum evento de segurança registrado ainda.</p>
+                  <>
+                    <p className="sb-empty">Nenhum evento de segurança ativo.</p>
+                    {(state?.archived_events_count ?? 0) > 0 && (
+                      <div className="settings-list-footer">
+                        <Link
+                          to={paths.settingsArchives}
+                          state={archivesLinkState}
+                          className="sb-archive-link"
+                        >
+                          Ver {state?.archived_events_count} evento(s) em Arquivados
+                        </Link>
+                      </div>
+                    )}
+                  </>
                 )}
               </article>
             </div>
@@ -714,17 +830,13 @@ export function SecurityBackupSettings({
 
         {tab === 'backup' && (
           <>
-            <article className="sb-card">
+            <article className="sb-card is-fixed">
               <div className="sb-card-head">
                 <h2>
-                  <Database size={18} aria-hidden="true" /> Cofre de Backup no Banco de Dados
+                  <Database size={17} aria-hidden="true" /> Cofre de Backup no Banco de Dados
                 </h2>
                 <span className="sb-tag is-verified">Nativo · Sem conta externa</span>
               </div>
-              <p className="sb-card-desc">
-                O banco do escritório é compactado, cifrado com AES-256-GCM e salvo no cofre protegido. A exportação gera um <strong>arquivo único .jnbak</strong>, já cifrado com a sua senha de login antes de ser gravado na pasta escolhida — é esse mesmo arquivo que restaura o banco em &ldquo;Restaurar do arquivo .jnbak&rdquo;.
-              </p>
-
               <div className="sb-vault-bar">
                 <div className="sb-vault-info">
                   <strong>
@@ -733,8 +845,8 @@ export function SecurityBackupSettings({
                       : 'Cofre nativo pronto para uso'}
                   </strong>
                   <small>
-                    Retenção configurada: até {policyForm.backup_retention_copies} cópias mais recentes ·
-                    Pasta padrão de exportação: {policyForm.export_folder_name}
+                    Retenção: até {policyForm.backup_retention_copies} cópias · Pasta de exportação:{' '}
+                    {policyForm.export_folder_name} · Arquivo único .jnbak protegido por senha
                   </small>
                 </div>
 
@@ -759,7 +871,7 @@ export function SecurityBackupSettings({
                       setConfirmDialog({ kind: 'verify_export' });
                     }}
                   >
-                    <FileCheck2 size={15} aria-hidden="true" /> Validar arquivo .jnbak
+                    <FileCheck2 size={14} aria-hidden="true" /> Validar .jnbak
                   </button>
                   <button
                     type="button"
@@ -774,168 +886,208 @@ export function SecurityBackupSettings({
                       setConfirmDialog({ kind: 'restore_backup' });
                     }}
                   >
-                    <RotateCcw size={15} aria-hidden="true" /> Restaurar do arquivo .jnbak
+                    <RotateCcw size={14} aria-hidden="true" /> Restaurar .jnbak
                   </button>
                 </div>
               </div>
             </article>
 
-            <article className="sb-card">
+            <article className="sb-card is-stretch">
               <div className="sb-card-head">
                 <h2>
-                  <HardDrive size={18} aria-hidden="true" /> Cópias salvas e exportação com senha
+                  <HardDrive size={17} aria-hidden="true" /> Cópias salvas e exportação com senha
                 </h2>
+                <div className="sb-card-head-actions">
+                  {state && state.backups.length > 0 && (
+                    <button
+                      type="button"
+                      className="sb-archive-btn"
+                      disabled={busy || blocked}
+                      onClick={() => void handleArchiveBackups()}
+                    >
+                      <Archive size={13} aria-hidden="true" /> Enviar para arquivados
+                    </button>
+                  )}
+                </div>
               </div>
 
               {state && state.backups.length > 0 ? (
                 <>
-                  <ul className="sb-backup-list">
-                    {state.backups.map(backup => (
-                      <li key={backup.id} className="sb-backup-row">
-                        <div className="sb-backup-meta">
-                          <div className="sb-backup-title">
-                            <strong>{backup.file_name}</strong>
-                            <span
-                              className={`sb-tag ${
-                                backup.status === 'verified'
-                                  ? 'is-verified'
+                  <div className="sb-scroll-list">
+                    <ul className="sb-backup-list">
+                      {state.backups.map(backup => (
+                        <li key={backup.id} className="sb-backup-row">
+                          <div className="sb-backup-meta">
+                            <div className="sb-backup-title">
+                              <strong>{backup.file_name}</strong>
+                              <span
+                                className={`sb-tag ${
+                                  backup.status === 'verified'
+                                    ? 'is-verified'
+                                    : backup.status === 'uploaded'
+                                      ? 'is-warning'
+                                      : 'is-failed'
+                                }`}
+                              >
+                                {backup.status === 'verified'
+                                  ? 'SHA-256 verificado'
                                   : backup.status === 'uploaded'
-                                    ? 'is-warning'
-                                    : 'is-failed'
-                              }`}
-                            >
-                              {backup.status === 'verified'
-                                ? 'SHA-256 verificado'
-                                : backup.status === 'uploaded'
-                                  ? 'A verificar'
-                                  : 'Falha'}
-                            </span>
-                            {backup.encrypted && <span className="sb-tag is-ok">AES-256</span>}
-                            {backup.exported_count > 0 && (
-                              <span className="sb-tag is-info">
-                                Exportado {backup.exported_count}x
+                                    ? 'A verificar'
+                                    : 'Falha'}
                               </span>
-                            )}
+                              {backup.encrypted && <span className="sb-tag is-ok">AES-256</span>}
+                              {backup.exported_count > 0 && (
+                                <span className="sb-tag is-info">
+                                  Exportado {backup.exported_count}x
+                                </span>
+                              )}
+                            </div>
+                            <span className="sb-backup-sub">
+                              {formatDatePtBr(backup.created_at)} · {backup.records_count} registros ·{' '}
+                              {backup.files_count} anexos · {formatBytesPtBr(backup.stored_bytes)} ·{' '}
+                              <span className="sb-hash">SHA {backup.sha256.slice(0, 12)}</span>
+                            </span>
                           </div>
-                          <span className="sb-backup-sub">
-                            {formatDatePtBr(backup.created_at)} · {backup.records_count} registros ·{' '}
-                            {backup.files_count} anexos · {formatBytesPtBr(backup.stored_bytes)} ·{' '}
-                            <span className="sb-hash">SHA {backup.sha256.slice(0, 12)}</span>
-                          </span>
-                        </div>
 
-                        {backup.has_vault_payload && (
-                          <div className="sb-actions-row">
-                            <button
-                              type="button"
-                              className="primary-button"
-                              disabled={busy || blocked}
-                              onClick={() => {
-                                setModalError('');
-                                setAdminPassword('');
-                                setShowPassword(false);
-                                setConfirmDialog({ kind: 'export_backup', backup });
-                              }}
-                            >
-                              <FolderDown size={15} aria-hidden="true" /> Exportar com senha
-                            </button>
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              disabled={busy || blocked}
-                              onClick={() => void handleVerifyBackup(backup)}
-                            >
-                              Verificar
-                            </button>
-                            <button
-                              type="button"
-                              className="team-text-button"
-                              disabled={busy || blocked}
-                              onClick={() =>
-                                setConfirmDialog({ kind: 'delete_backup', backup })
-                              }
-                            >
-                              <Trash2 size={14} aria-hidden="true" /> Excluir
-                            </button>
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                          {backup.has_vault_payload && (
+                            <div className="sb-actions-row">
+                              <button
+                                type="button"
+                                className="primary-button"
+                                disabled={busy || blocked}
+                                onClick={() => {
+                                  setModalError('');
+                                  setAdminPassword('');
+                                  setShowPassword(false);
+                                  setConfirmDialog({ kind: 'export_backup', backup });
+                                }}
+                              >
+                                <FolderDown size={14} aria-hidden="true" /> Exportar com senha
+                              </button>
+                              <button
+                                type="button"
+                                className="secondary-button"
+                                disabled={busy || blocked}
+                                onClick={() => void handleVerifyBackup(backup)}
+                              >
+                                Verificar
+                              </button>
+                              <button
+                                type="button"
+                                className="sb-archive-icon-btn"
+                                disabled={busy || blocked}
+                                onClick={() => void handleArchiveBackups(backup)}
+                              >
+                                <Archive size={13} aria-hidden="true" /> Arquivar
+                              </button>
+                              <button
+                                type="button"
+                                className="team-text-button"
+                                disabled={busy || blocked}
+                                onClick={() =>
+                                  setConfirmDialog({ kind: 'delete_backup', backup })
+                                }
+                              >
+                                <Trash2 size={13} aria-hidden="true" /> Excluir
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                   <div className="settings-list-footer">
-                    {state.backups.length} de {state.backups_total} cópia(s) registrada(s)
+                    <span>
+                      {state.backups.length} de {state.backups_total} cópia(s) ativa(s)
+                    </span>
+                    {(state.archived_backups_count ?? 0) > 0 && (
+                      <Link
+                        to={paths.settingsArchives}
+                        state={archivesLinkState}
+                        className="sb-archive-link"
+                      >
+                        Ver {state.archived_backups_count} em Arquivados
+                      </Link>
+                    )}
                   </div>
                 </>
               ) : (
-                <p className="sb-empty">
-                  Nenhuma cópia salva no cofre do banco ainda. Clique em &ldquo;Gerar backup completo no banco&rdquo; acima para criar a primeira cópia verificada.
-                </p>
+                <>
+                  <p className="sb-empty">
+                    Nenhuma cópia ativa listada. Clique em &ldquo;Gerar backup do banco&rdquo; acima para criar uma cópia verificada.
+                  </p>
+                  {(state?.archived_backups_count ?? 0) > 0 && (
+                    <div className="settings-list-footer">
+                      <Link
+                        to={paths.settingsArchives}
+                        state={archivesLinkState}
+                        className="sb-archive-link"
+                      >
+                        Ver {state?.archived_backups_count} backup(s) em Arquivados
+                      </Link>
+                    </div>
+                  )}
+                </>
               )}
             </article>
           </>
         )}
 
         {tab === 'cleanup' && (
-          <>
-            <div className="sb-protect-banner">
-              <strong>
-                <ShieldCheck size={16} aria-hidden="true" /> Proteção absoluta de dados importantes
-              </strong>
-              <ul className="sb-protect-list">
-                {(
-                  cleanupPreview?.protected_domains ?? [
-                    'Clientes ativos e histórico cadastral',
-                    'Solicitações abertas, em andamento e encerradas',
-                    'Cobranças, caixa, pagamentos e recibos financeiros',
-                    'Documentos válidos, assinaturas e arquivos protegidos',
-                    'Usuários ativos, permissões e trilha de auditoria',
-                  ]
-                ).map(item => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
+          <div className="sb-split-grid">
+            <article className="sb-card">
+              <div className="sb-card-head">
+                <h2>
+                  <Database size={17} aria-hidden="true" /> Limpeza do banco
+                </h2>
+              </div>
+              <p className="sb-card-desc">
+                Remove convites expirados ou revogados, notificações já lidas e comandos ou eventos técnicos antigos, mantendo clientes, solicitações, financeiro e arquivos protegidos.
+              </p>
 
-            <div className="sb-split-grid">
-              <article className="sb-card">
-                <div className="sb-card-head">
-                  <h2>
-                    <Sparkles size={18} aria-hidden="true" /> Limpeza inteligente do banco
-                  </h2>
-                </div>
-                <p className="sb-card-desc">
-                  Remove registros antigos de convites expirados/revogados, notificações já lidas e comandos ou eventos técnicos. A prévia não apaga dados; a execução só é habilitada quando existem registros elegíveis e exige backup verificado.
-                </p>
-
-                <div className="sb-actions-row">
-                  <label className="team-field" style={{ flex: '1 1 180px', margin: 0 }}>
-                    Idade mínima (dias)
-                    <input
-                      type="number"
-                      min={30}
-                      max={365}
-                      step={1}
-                      value={cleanupAgeDays}
-                      disabled={busy || blocked}
-                      onChange={e =>
-                        setCleanupAgeDays(
-                          Math.max(30, Math.min(365, Number(e.target.value) || 90)),
-                        )
-                      }
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="secondary-button"
+              <div className="sb-inline-control">
+                <label className="team-field">
+                  Idade mínima (dias)
+                  <input
+                    type="number"
+                    min={30}
+                    max={365}
+                    step={1}
+                    value={cleanupAgeDays}
                     disabled={busy || blocked}
-                    onClick={() => void handleRefreshCleanupPreview()}
-                  >
-                    Simular limpeza
-                  </button>
-                </div>
+                    onChange={e =>
+                      setCleanupAgeDays(
+                        Math.max(30, Math.min(365, Number(e.target.value) || 90)),
+                      )
+                    }
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={
+                    busy ||
+                    blocked ||
+                    selectedCategories.length === 0 ||
+                    selectedItemsTotal === 0
+                  }
+                  onClick={() =>
+                    setConfirmDialog({
+                      kind: 'execute_cleanup',
+                      createBackupFirst: !hasRecentVerifiedBackup && needsBackupBeforeCleanup,
+                    })
+                  }
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  {selectedItemsTotal > 0
+                    ? `Executar limpeza (${selectedItemsTotal})`
+                    : 'Executar limpeza'}
+                </button>
+              </div>
 
+              <div className="sb-scroll-list">
                 <div className="sb-check-list">
-                  {(cleanupPreview?.categories ?? []).map(cat => (
+                  {(cleanupEstimate?.categories ?? []).map(cat => (
                     <label key={cat.id} className="sb-cleanup-cat">
                       <input
                         type="checkbox"
@@ -955,54 +1107,42 @@ export function SecurityBackupSettings({
                       </span>
                     </label>
                   ))}
-                  {!cleanupPreview && (
+                  {cleanupEstimate && cleanupEstimate.total_items === 0 && (
                     <p className="sb-empty">
-                      Clique em &ldquo;Simular limpeza&rdquo; para calcular os itens elegíveis sem alterar dados.
-                    </p>
-                  )}
-                  {cleanupPreview && cleanupPreview.total_items === 0 && (
-                    <p className="sb-empty">
-                      Nenhum registro atende ao prazo de {cleanupPreview.min_age_days} dias. A limpeza real ficará bloqueada até existir item elegível; a prévia não apaga nada.
+                      Nenhum registro encontrado com mais de {cleanupEstimate.min_age_days} dias para limpeza.
                     </p>
                   )}
                 </div>
+              </div>
+            </article>
 
-                <div className="sb-actions-row">
-                  <button
-                    type="button"
-                    className="primary-button"
-                    disabled={busy || blocked || selectedCategories.length === 0 || selectedItemsTotal === 0}
-                    onClick={() =>
-                      setConfirmDialog({
-                        kind: 'execute_cleanup',
-                        createBackupFirst: !hasRecentVerifiedBackup && needsBackupBeforeCleanup,
-                      })
-                    }
-                  >
-                    {selectedItemsTotal === 0
-                      ? 'Nenhum item elegível para limpar'
-                      : hasRecentVerifiedBackup || !needsBackupBeforeCleanup
-                        ? `Executar limpeza real (${selectedItemsTotal} itens)`
-                        : `Gerar backup no banco e limpar (${selectedItemsTotal} itens)`}
-                  </button>
+            <article className="sb-card">
+              <div className="sb-card-head">
+                <h2>
+                  <HardDrive size={17} aria-hidden="true" /> Histórico de limpezas
+                </h2>
+                <div className="sb-card-head-actions">
+                  {state && state.cleanups.length > 0 && (
+                    <button
+                      type="button"
+                      className="sb-archive-btn"
+                      disabled={busy || blocked}
+                      onClick={() => void handleArchiveCleanups()}
+                    >
+                      <Archive size={13} aria-hidden="true" /> Enviar para arquivados
+                    </button>
+                  )}
                 </div>
-              </article>
-
-              <article className="sb-card">
-                <div className="sb-card-head">
-                  <h2>
-                    <HardDrive size={18} aria-hidden="true" /> Histórico de limpezas
-                  </h2>
-                </div>
-                {state && state.cleanups.length > 0 ? (
-                  <>
+              </div>
+              {state && state.cleanups.length > 0 ? (
+                <>
+                  <div className="sb-scroll-list">
                     <ul className="sb-event-list">
                       {state.cleanups.map(run => (
                         <li key={run.id} className="sb-event-item">
                           <div className="sb-event-main">
                             <strong>
-                              {run.removed_items} registro(s) · {formatBytesPtBr(run.freed_bytes)}{' '}
-                              em dados lógicos estimados
+                              {run.removed_items} registro(s) · {formatBytesPtBr(run.freed_bytes)}
                             </strong>
                             <small>
                               {formatDatePtBr(run.created_at)}
@@ -1011,40 +1151,73 @@ export function SecurityBackupSettings({
                                 : ''}
                             </small>
                           </div>
-                          <span className="sb-tag is-verified">Concluída</span>
+                          <div className="sb-item-side">
+                            <span className="sb-tag is-verified">Concluída</span>
+                            <button
+                              type="button"
+                              className="sb-archive-icon-btn"
+                              disabled={busy || blocked}
+                              title="Enviar histórico para Arquivados"
+                              onClick={() => void handleArchiveCleanups(run)}
+                            >
+                              <Archive size={12} aria-hidden="true" /> Arquivar
+                            </button>
+                          </div>
                         </li>
                       ))}
                     </ul>
+                  </div>
+                  <div className="settings-list-footer">
+                    <span>
+                      {state.cleanups.length} de {state.cleanups_total} limpeza(s) ativa(s)
+                    </span>
+                    {(state.archived_cleanups_count ?? 0) > 0 && (
+                      <Link
+                        to={paths.settingsArchives}
+                        state={archivesLinkState}
+                        className="sb-archive-link"
+                      >
+                        Ver {state.archived_cleanups_count} em Arquivados
+                      </Link>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="sb-empty">Nenhuma limpeza ativa registrada neste escritório.</p>
+                  {(state?.archived_cleanups_count ?? 0) > 0 && (
                     <div className="settings-list-footer">
-                      {state.cleanups.length} de {state.cleanups_total} limpeza(s) registrada(s)
+                      <Link
+                        to={paths.settingsArchives}
+                        state={archivesLinkState}
+                        className="sb-archive-link"
+                      >
+                        Ver {state?.archived_cleanups_count} limpeza(s) em Arquivados
+                      </Link>
                     </div>
-                  </>
-                ) : (
-                  <p className="sb-empty">Nenhuma limpeza executada ainda neste escritório.</p>
-                )}
-              </article>
-            </div>
-          </>
+                  )}
+                </>
+              )}
+            </article>
+          </div>
         )}
 
         {tab === 'policy' && (
-          <form className="sb-card" onSubmit={handleSavePolicy}>
+          <form className="sb-card sb-policy-form" onSubmit={handleSavePolicy}>
             <div className="sb-card-head">
               <h2>
-                <Lock size={18} aria-hidden="true" /> Políticas de segurança, cofre e limpeza
+                <Lock size={17} aria-hidden="true" /> Políticas de segurança, cofre e limpeza
               </h2>
             </div>
-            <p className="sb-card-desc">
-              Defina os parâmetros oficiais de proteção de sessões, retenção de cópias no cofre do banco, exportação protegida por senha e janela segura de limpeza.
-            </p>
 
             <fieldset
+              className="sb-policy-scroll"
               disabled={!state || blocked || locked}
               style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
             >
               <div className="sb-policy-grid">
                 <label className="team-field">
-                  Inatividade máxima de sessão (minutos)
+                  Inatividade de sessão (min)
                   <input
                     type="number"
                     min={15}
@@ -1060,7 +1233,7 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Tentativas de login antes do bloqueio
+                  Tentativas antes do bloqueio
                   <input
                     type="number"
                     min={3}
@@ -1076,7 +1249,7 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Tempo de bloqueio após falhas (minutos)
+                  Tempo de bloqueio (min)
                   <input
                     type="number"
                     min={5}
@@ -1092,7 +1265,7 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Retenção da trilha de auditoria (dias)
+                  Retenção de auditoria (dias)
                   <input
                     type="number"
                     min={90}
@@ -1108,7 +1281,7 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Frequência recomendada de backup
+                  Frequência de backup
                   <select
                     value={policyForm.backup_frequency}
                     onChange={e =>
@@ -1125,7 +1298,7 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Cópias retidas no cofre do banco
+                  Cópias retidas no cofre
                   <input
                     type="number"
                     min={3}
@@ -1141,7 +1314,7 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Nome sugerido da pasta de exportação
+                  Pasta de exportação
                   <input
                     type="text"
                     maxLength={80}
@@ -1153,7 +1326,7 @@ export function SecurityBackupSettings({
                 </label>
 
                 <label className="team-field">
-                  Idade mínima para limpeza segura (dias)
+                  Idade mínima de limpeza (dias)
                   <input
                     type="number"
                     min={30}
@@ -1167,7 +1340,9 @@ export function SecurityBackupSettings({
                     }
                   />
                 </label>
+              </div>
 
+              <div className="sb-policy-toggles">
                 <label className="sb-toggle-row">
                   <input
                     type="checkbox"
@@ -1218,7 +1393,7 @@ export function SecurityBackupSettings({
                       })
                     }
                   />
-                  <span>Proteger exportação em pasta com a senha de login do super administrador</span>
+                  <span>Proteger exportação com a senha do super administrador</span>
                 </label>
 
                 <label className="sb-toggle-row sb-policy-wide">
@@ -1235,26 +1410,27 @@ export function SecurityBackupSettings({
                   <span>Exigir backup verificado no cofre do banco antes de qualquer limpeza</span>
                 </label>
               </div>
-
-              <div className="sb-actions-row" style={{ marginTop: 12 }}>
-                <button
-                  type="submit"
-                  className="primary-button"
-                  disabled={!dirtyPolicy && !policyAttempt}
-                >
-                  {policyAttempt ? 'Confirmar tentativa pendente' : 'Salvar políticas'}
-                </button>
-                {dirtyPolicy && !policyAttempt && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => state && setPolicyForm(state.policy)}
-                  >
-                    Descartar alterações
-                  </button>
-                )}
-              </div>
             </fieldset>
+
+            <div className="sb-policy-footer">
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={!state || blocked || locked || (!dirtyPolicy && !policyAttempt)}
+              >
+                {policyAttempt ? 'Confirmar tentativa pendente' : 'Salvar políticas'}
+              </button>
+              {dirtyPolicy && !policyAttempt && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={locked}
+                  onClick={() => state && setPolicyForm(state.policy)}
+                >
+                  Descartar alterações
+                </button>
+              )}
+            </div>
           </form>
         )}
       </div>
@@ -1287,13 +1463,14 @@ export function SecurityBackupSettings({
                 anexos · {formatBytesPtBr(confirmDialog.backup.stored_bytes)}
               </span>
               <span>
-                Destino: {canPickFolder
+                Destino:{' '}
+                {canPickFolder
                   ? `Será criada a subpasta "${policyForm.export_folder_name}" dentro do local escolhido.`
                   : 'Download direto do arquivo único .jnbak já criptografado.'}
               </span>
             </div>
 
-            <label className="team-field" style={{ margin: 0 }}>
+            <label className="team-field">
               Senha de login do super administrador
               <div className="sb-password-row">
                 <input
@@ -1324,7 +1501,11 @@ export function SecurityBackupSettings({
             )}
 
             <div className="sb-actions-row">
-              <button type="submit" className="primary-button" disabled={busy || adminPassword.length < 4}>
+              <button
+                type="submit"
+                className="primary-button"
+                disabled={busy || adminPassword.length < 4}
+              >
                 <FolderDown size={15} aria-hidden="true" />{' '}
                 {canPickFolder ? 'Escolher pasta e exportar' : 'Exportar arquivo protegido'}
               </button>
@@ -1366,7 +1547,7 @@ export function SecurityBackupSettings({
               pode ser aberto.
             </p>
 
-            <label className="team-field" style={{ margin: 0 }}>
+            <label className="team-field">
               Arquivo de backup (.jnbak)
               <input
                 type="file"
@@ -1380,7 +1561,7 @@ export function SecurityBackupSettings({
               />
             </label>
 
-            <label className="team-field" style={{ margin: 0 }}>
+            <label className="team-field">
               Senha usada na exportação
               <div className="sb-password-row">
                 <input
@@ -1468,7 +1649,7 @@ export function SecurityBackupSettings({
               fora dessas tabelas permanecem intactos.
             </p>
 
-            <label className="team-field" style={{ margin: 0 }}>
+            <label className="team-field">
               Arquivo de backup (.jnbak)
               <input
                 type="file"
@@ -1483,7 +1664,7 @@ export function SecurityBackupSettings({
               />
             </label>
 
-            <label className="team-field" style={{ margin: 0 }}>
+            <label className="team-field">
               Senha usada na exportação
               <div className="sb-password-row">
                 <input
@@ -1533,7 +1714,10 @@ export function SecurityBackupSettings({
                   mesmas tabelas
                 </span>
                 <span>
-                  Arquivos físicos do Storage: {restorePreviewResult.storage_objects_included ? 'incluídos no arquivo' : 'não incluídos nesta versão'}
+                  Arquivos físicos do Storage:{' '}
+                  {restorePreviewResult.storage_objects_included
+                    ? 'incluídos no arquivo'
+                    : 'não incluídos nesta versão'}
                 </span>
                 {!restorePreviewResult.storage_objects_included && (
                   <span>
@@ -1541,7 +1725,8 @@ export function SecurityBackupSettings({
                   </span>
                 )}
                 <span>
-                  SHA-256: <span className="sb-hash">{restorePreviewResult.sha256.slice(0, 24)}…</span>
+                  SHA-256:{' '}
+                  <span className="sb-hash">{restorePreviewResult.sha256.slice(0, 24)}…</span>
                 </span>
                 {restorePreviewResult.preview.rows_foreign_office > 0 && (
                   <span>
@@ -1582,7 +1767,12 @@ export function SecurityBackupSettings({
               >
                 <RotateCcw size={15} aria-hidden="true" /> Restaurar banco agora
               </button>
-              <button type="button" className="team-text-button" disabled={busy} onClick={closeModal}>
+              <button
+                type="button"
+                className="team-text-button"
+                disabled={busy}
+                onClick={closeModal}
+              >
                 Cancelar
               </button>
             </div>
@@ -1638,19 +1828,21 @@ export function SecurityBackupSettings({
           aria-labelledby="sb-confirm-cleanup-title"
         >
           <div className="sb-modal-card">
-            <h2 id="sb-confirm-cleanup-title">Confirmar limpeza segura do banco</h2>
+            <h2 id="sb-confirm-cleanup-title">Confirmar limpeza do banco</h2>
             <p>
-              Somente convites expirados/revogados, notificações já lidas e registros técnicos auxiliares com mais de{' '}
-              <strong>{cleanupAgeDays} dias</strong> serão excluídos. Anexos do Storage, clientes, solicitações,
-              caixa, cobranças, documentos válidos e auditoria legal permanecem intactos.
+              Somente convites expirados ou revogados, notificações já lidas e registros técnicos
+              auxiliares com mais de <strong>{cleanupAgeDays} dias</strong> serão excluídos.
+              Clientes, solicitações, caixa, cobranças, documentos válidos, arquivamentos e auditoria
+              permanecem intactos.
             </p>
             <div className="sb-modal-box">
               <strong>
-                Estimativa: {selectedItemsTotal} registro(s) · {formatBytesPtBr(selectedBytesTotal)}
+                Itens selecionados: {selectedItemsTotal} registro(s) ·{' '}
+                {formatBytesPtBr(selectedBytesTotal)}
               </strong>
               <span>
                 {confirmDialog.createBackupFirst
-                  ? 'Um backup do banco será gravado e verificado imediatamente antes da limpeza. Arquivos físicos do Storage não fazem parte desta cópia.'
+                  ? 'Um backup do banco será gravado e verificado imediatamente antes da limpeza.'
                   : 'Backup do banco verificado no cofre nas últimas 72 horas.'}
               </span>
             </div>
@@ -1664,8 +1856,8 @@ export function SecurityBackupSettings({
                 }
               >
                 {confirmDialog.createBackupFirst
-                  ? 'Gerar backup e limpar agora'
-                  : 'Confirmar limpeza segura'}
+                  ? 'Gerar backup e executar limpeza'
+                  : 'Confirmar e executar limpeza'}
               </button>
               <button
                 type="button"

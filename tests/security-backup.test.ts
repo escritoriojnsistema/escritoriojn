@@ -186,3 +186,68 @@ test('Backup architecture is 100% native Supabase DB + password export with zero
   const envExample = readFileSync('.env.example', 'utf8');
   assert.equal(envExample.includes('VITE_GOOGLE_DRIVE_CLIENT_ID'), false);
 });
+
+test('validOptionalUuidArray validates optional UUID arrays and rejects invalid or duplicate entries', async () => {
+  const { validOptionalUuidArray } = await import('../shared/securityBackup');
+  assert.equal(validOptionalUuidArray(undefined), true);
+  assert.equal(validOptionalUuidArray(null), true);
+  assert.equal(validOptionalUuidArray([]), true);
+  assert.equal(
+    validOptionalUuidArray(['11111111-1111-4111-8111-111111111111']),
+    true,
+  );
+  assert.equal(validOptionalUuidArray(['not-a-uuid']), false);
+  assert.equal(
+    validOptionalUuidArray([
+      '11111111-1111-4111-8111-111111111111',
+      '11111111-1111-4111-8111-111111111111',
+    ]),
+    false,
+  );
+});
+
+test('clearRecentSecurityEvents removes selected or all in-memory security events cleanly', async () => {
+  const {
+    clearRecentSecurityEvents,
+    getRecentSecurityEvents,
+    recordSecurityEvent,
+  } = await import('../server/security/shield');
+  clearRecentSecurityEvents();
+  recordSecurityEvent('info', 'backup', 'Teste evento 1');
+  recordSecurityEvent('warning', 'auth', 'Teste evento 2');
+  const current = getRecentSecurityEvents(10);
+  assert.equal(current.length, 2);
+  assert.equal(clearRecentSecurityEvents([current[0].id]), 1);
+  assert.equal(getRecentSecurityEvents(10).length, 1);
+  assert.equal(clearRecentSecurityEvents(), 1);
+  assert.equal(getRecentSecurityEvents(10).length, 0);
+});
+
+test('SecurityBackupSettings and ArchivesHubPage comply with UI, cleanup, and archive requirements', () => {
+  const secUi = readFileSync('src/features/settings/SecurityBackupSettings.tsx', 'utf8');
+  assert.equal(secUi.includes('Proteção absoluta de dados importantes'), false);
+  assert.equal(secUi.includes('Simular limpeza'), false);
+  assert.equal(secUi.includes('Limpeza inteligente'), false);
+  assert.equal(secUi.includes('Sparkles'), false);
+  assert.equal(secUi.includes('Limpeza do banco'), true);
+  assert.equal(secUi.includes('Executar limpeza'), true);
+  assert.equal(secUi.includes('Enviar para arquivados'), true);
+  assert.equal(secUi.includes('handleArchiveEvents'), true);
+  assert.equal(secUi.includes('handleArchiveCleanups'), true);
+  assert.equal(secUi.includes('handlePreviewRestore'), true);
+
+  const archivesHub = readFileSync('src/features/settings/ArchivesHubPage.tsx', 'utf8');
+  assert.equal(archivesHub.includes('SecurityBackupArchivePanel'), true);
+  assert.equal(archivesHub.includes('security-backup'), true);
+
+  const migrationSql = readFileSync(
+    'supabase/migrations/20261201160000_security_backup_archives_integration.sql',
+    'utf8',
+  );
+  assert.equal(migrationSql.includes('public.security_backup_archive_events'), true);
+  assert.equal(migrationSql.includes('public.security_backup_archive_cleanups'), true);
+  assert.equal(migrationSql.includes('public.security_backup_archive_backups'), true);
+  assert.equal(migrationSql.includes('public.security_backup_archived_list'), true);
+  assert.equal(migrationSql.includes("'{}'::jsonb"), true);
+});
+

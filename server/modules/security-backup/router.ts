@@ -5,10 +5,12 @@ import {
   computeSecurityPosture,
   defaultSecurityBackupPolicy,
   validCleanupCategories,
+  validOptionalUuidArray,
   validSecurityBackupPolicy,
   type BackupRunRecord,
   type CleanupPreview,
   type SecurityAlertEvent,
+  type SecurityBackupArchivedState,
   type SecurityBackupPolicy,
   type SecurityBackupState,
 } from '../../../shared/securityBackup.js';
@@ -16,6 +18,7 @@ import { authenticatedClient } from '../auth/client.js';
 import { fields, uuid } from '../team/validation.js';
 import { errorResponse } from '../../errors.js';
 import {
+  clearRecentSecurityEvents,
   getRecentSecurityEvents,
   payloadIntegrityShield,
   recordSecurityEvent,
@@ -47,10 +50,13 @@ type RawRpcState = {
     reclaimable_bytes: number;
   };
   alerts: SecurityAlertEvent[];
+  archived_events_count?: number;
   backups: BackupRunRecord[];
   backups_total: number;
+  archived_backups_count?: number;
   cleanups: SecurityBackupState['cleanups'];
   cleanups_total: number;
+  archived_cleanups_count?: number;
   last_verified_backup: BackupRunRecord | null;
 };
 
@@ -260,10 +266,13 @@ function enrichState(raw: RawRpcState): SecurityBackupState {
       encryption_key_configured: encryptionKeyConfigured,
     },
     alerts: mergedAlerts,
+    archived_events_count: Number(raw.archived_events_count ?? 0),
     backups: raw.backups ?? [],
     backups_total: Number(raw.backups_total ?? raw.backups?.length ?? 0),
+    archived_backups_count: Number(raw.archived_backups_count ?? 0),
     cleanups: raw.cleanups ?? [],
     cleanups_total: Number(raw.cleanups_total ?? raw.cleanups?.length ?? 0),
+    archived_cleanups_count: Number(raw.archived_cleanups_count ?? 0),
     last_verified_backup: raw.last_verified_backup ?? null,
   };
 }
@@ -704,7 +713,6 @@ securityBackupRouter.post('/policy', async (req, res) => {
       mapRpcError(res, error, 'Não foi possível salvar a política de segurança.');
       return;
     }
-    recordSecurityEvent('info', 'policy', 'Política de segurança e backup salva pelo super administrador.');
     res.json({ data: enrichState(data as RawRpcState) });
   } catch {
     errorResponse(res, 503, 'SECURITY_BACKUP_UNAVAILABLE', 'Serviço indisponível. Preserve os dados e tente novamente.');
@@ -789,11 +797,6 @@ async function runDatabaseVaultBackup(
     throw storeRes.error;
   }
   const stored = storeRes.data as { run_id: string; state: RawRpcState };
-  recordSecurityEvent(
-    'info',
-    'backup',
-    `Backup ${packed.fileName} gravado e verificado com SHA-256 no cofre do banco de dados.`,
-  );
   return {
     run_id: stored.run_id,
     file_name: packed.fileName,
@@ -1047,7 +1050,7 @@ securityBackupRouter.post('/cleanup/preview', async (req, res) => {
     !uuid(b.office_id) ||
     (hasAge && (!Number.isSafeInteger(b.min_age_days) || Number(b.min_age_days) < 30 || Number(b.min_age_days) > 365))
   ) {
-    errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Parâmetros inválidos para simulação de limpeza.');
+    errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Parâmetros inválidos para consultar os itens elegíveis.');
     return;
   }
   const auth = res.locals.secBackupAuth as AuthContext;
@@ -1057,12 +1060,12 @@ securityBackupRouter.post('/cleanup/preview', async (req, res) => {
       p_min_age_days: hasAge ? Number(b.min_age_days) : null,
     });
     if (error) {
-      mapRpcError(res, error, 'Não foi possível simular a limpeza do servidor.');
+      mapRpcError(res, error, 'Não foi possível consultar os itens elegíveis para limpeza.');
       return;
     }
     res.json({ data: data as CleanupPreview });
   } catch {
-    errorResponse(res, 503, 'CLEANUP_PREVIEW_UNAVAILABLE', 'Simulação de limpeza indisponível no momento.');
+    errorResponse(res, 503, 'CLEANUP_PREVIEW_UNAVAILABLE', 'Consulta de limpeza indisponível no momento.');
   }
 });
 
@@ -1106,7 +1109,7 @@ securityBackupRouter.post('/cleanup/execute', async (req, res) => {
       p_verified_backup_id: verifiedBackupId,
     });
     if (error) {
-      mapRpcError(res, error, 'Não foi possível concluir a limpeza segura.');
+      mapRpcError(res, error, 'Não foi possível concluir a limpeza do banco.');
       return;
     }
     const result = data as {
@@ -1117,11 +1120,6 @@ securityBackupRouter.post('/cleanup/execute', async (req, res) => {
       verified_backup_sha256: string | null;
       state: RawRpcState;
     };
-    recordSecurityEvent(
-      'info',
-      'cleanup',
-      `Limpeza segura concluída no banco: ${result.removed_items} item(ns) removido(s) com dados importantes protegidos.`,
-    );
     res.json({
       data: {
         run_id: result.run_id,
@@ -1137,6 +1135,151 @@ securityBackupRouter.post('/cleanup/execute', async (req, res) => {
       mapRpcError(res, err as { code?: string; message?: string }, 'Não foi possível concluir a limpeza.');
       return;
     }
-    errorResponse(res, 503, 'CLEANUP_UNAVAILABLE', 'Limpeza segura indisponível no momento.');
+    errorResponse(res, 503, 'CLEANUP_UNAVAILABLE', 'Limpeza do banco indisponível no momento.');
+  }
+});
+
+securityBackupRouter.post('/events/archive', async (req, res) => {
+  const b = req.body as Record<string, unknown>;
+  const hasIds = 'event_ids' in b && b.event_ids !== undefined && b.event_ids !== null;
+  if (
+    Object.keys(req.query).length ||
+    !(fields(b, ['office_id']) || fields(b, ['office_id', 'event_ids'])) ||
+    !uuid(b.office_id) ||
+    !validOptionalUuidArray(b.event_ids)
+  ) {
+    errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Parâmetros inválidos para arquivar eventos de segurança.');
+    return;
+  }
+  const auth = res.locals.secBackupAuth as AuthContext;
+  const targetIds = hasIds ? (b.event_ids as string[]) : null;
+  try {
+    // When archiving all active events, persist any volatile in-memory runtime events first
+    // so the subsequent archive UPDATE includes them cleanly in Arquivados.
+    if (!targetIds || targetIds.length === 0) {
+      const inMemory = getRecentSecurityEvents(30);
+      for (const ev of inMemory) {
+        try {
+          await auth.client.rpc('security_backup_log_event', {
+            p_office_id: b.office_id,
+            p_severity: ev.severity,
+            p_category: ev.category,
+            p_summary: ev.summary,
+          });
+        } catch {
+          // Non-blocking persistence before archiving
+        }
+      }
+    }
+
+    const { data, error } = await auth.client.rpc('security_backup_archive_events', {
+      p_office_id: b.office_id,
+      p_event_ids: targetIds && targetIds.length > 0 ? targetIds : null,
+    });
+    if (error) {
+      mapRpcError(res, error, 'Não foi possível enviar os eventos de segurança para Arquivados.');
+      return;
+    }
+    const clearedMem = clearRecentSecurityEvents(targetIds ?? undefined);
+    const result = data as { archived_count: number; state: RawRpcState };
+    res.json({
+      data: {
+        archived_count: Math.max(Number(result.archived_count ?? 0), clearedMem),
+        state: enrichState(result.state),
+      },
+    });
+  } catch {
+    errorResponse(res, 503, 'ARCHIVE_EVENTS_UNAVAILABLE', 'Não foi possível arquivar os eventos de segurança agora.');
+  }
+});
+
+securityBackupRouter.post('/cleanups/archive', async (req, res) => {
+  const b = req.body as Record<string, unknown>;
+  const hasIds = 'cleanup_ids' in b && b.cleanup_ids !== undefined && b.cleanup_ids !== null;
+  if (
+    Object.keys(req.query).length ||
+    !(fields(b, ['office_id']) || fields(b, ['office_id', 'cleanup_ids'])) ||
+    !uuid(b.office_id) ||
+    !validOptionalUuidArray(b.cleanup_ids)
+  ) {
+    errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Parâmetros inválidos para arquivar o histórico de limpezas.');
+    return;
+  }
+  const auth = res.locals.secBackupAuth as AuthContext;
+  const targetIds = hasIds ? (b.cleanup_ids as string[]) : null;
+  try {
+    const { data, error } = await auth.client.rpc('security_backup_archive_cleanups', {
+      p_office_id: b.office_id,
+      p_cleanup_ids: targetIds && targetIds.length > 0 ? targetIds : null,
+    });
+    if (error) {
+      mapRpcError(res, error, 'Não foi possível enviar o histórico de limpezas para Arquivados.');
+      return;
+    }
+    const result = data as { archived_count: number; state: RawRpcState };
+    res.json({
+      data: {
+        archived_count: Number(result.archived_count ?? 0),
+        state: enrichState(result.state),
+      },
+    });
+  } catch {
+    errorResponse(res, 503, 'ARCHIVE_CLEANUPS_UNAVAILABLE', 'Não foi possível arquivar o histórico de limpezas agora.');
+  }
+});
+
+securityBackupRouter.post('/backups/archive', async (req, res) => {
+  const b = req.body as Record<string, unknown>;
+  const hasIds = 'backup_ids' in b && b.backup_ids !== undefined && b.backup_ids !== null;
+  if (
+    Object.keys(req.query).length ||
+    !(fields(b, ['office_id']) || fields(b, ['office_id', 'backup_ids'])) ||
+    !uuid(b.office_id) ||
+    !validOptionalUuidArray(b.backup_ids)
+  ) {
+    errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Parâmetros inválidos para arquivar registros de backup.');
+    return;
+  }
+  const auth = res.locals.secBackupAuth as AuthContext;
+  const targetIds = hasIds ? (b.backup_ids as string[]) : null;
+  try {
+    const { data, error } = await auth.client.rpc('security_backup_archive_backups', {
+      p_office_id: b.office_id,
+      p_backup_ids: targetIds && targetIds.length > 0 ? targetIds : null,
+    });
+    if (error) {
+      mapRpcError(res, error, 'Não foi possível enviar o registro de backup para Arquivados.');
+      return;
+    }
+    const result = data as { archived_count: number; state: RawRpcState };
+    res.json({
+      data: {
+        archived_count: Number(result.archived_count ?? 0),
+        state: enrichState(result.state),
+      },
+    });
+  } catch {
+    errorResponse(res, 503, 'ARCHIVE_BACKUPS_UNAVAILABLE', 'Não foi possível arquivar os registros de backup agora.');
+  }
+});
+
+securityBackupRouter.post('/archived/list', async (req, res) => {
+  const b = req.body as Record<string, unknown>;
+  if (Object.keys(req.query).length || !fields(b, ['office_id']) || !uuid(b.office_id)) {
+    errorResponse(res, 422, 'SECURITY_BACKUP_VALIDATION', 'Escritório inválido.');
+    return;
+  }
+  const auth = res.locals.secBackupAuth as AuthContext;
+  try {
+    const { data, error } = await auth.client.rpc('security_backup_archived_list', {
+      p_office_id: b.office_id,
+    });
+    if (error) {
+      mapRpcError(res, error, 'Não foi possível consultar os arquivados de Segurança e Backup.');
+      return;
+    }
+    res.json({ data: data as SecurityBackupArchivedState });
+  } catch {
+    errorResponse(res, 503, 'ARCHIVED_LIST_UNAVAILABLE', 'Consulta de arquivados de Segurança e Backup indisponível no momento.');
   }
 });

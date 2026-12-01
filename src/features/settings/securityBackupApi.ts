@@ -2,6 +2,7 @@ import type {
   CleanupCategoryId,
   CleanupPreview,
   RestorePreview,
+  SecurityBackupArchivedState,
   SecurityBackupPolicy,
   SecurityBackupState,
 } from '../../../shared/securityBackup';
@@ -258,4 +259,25 @@ export const securityBackupApi = {
     securityBackupRequest<CleanupExecuteResponse>('/cleanup/execute', payload, {
       timeoutMs: 90_000,
     }),
+
+  archiveEvents: (payload: { office_id: string; event_ids?: string[] }) =>
+    securityBackupRequest<{ archived_count: number; state: SecurityBackupState }>(
+      '/events/archive',
+      payload,
+    ),
+
+  archiveCleanups: (payload: { office_id: string; cleanup_ids?: string[] }) =>
+    securityBackupRequest<{ archived_count: number; state: SecurityBackupState }>(
+      '/cleanups/archive',
+      payload,
+    ),
+
+  archiveBackups: (payload: { office_id: string; backup_ids?: string[] }) =>
+    securityBackupRequest<{ archived_count: number; state: SecurityBackupState }>(
+      '/backups/archive',
+      payload,
+    ),
+
+  listArchived: (office_id: string, signal?: AbortSignal) =>
+    securityBackupRequest<SecurityBackupArchivedState>('/archived/list', { office_id }, { signal }),
 };

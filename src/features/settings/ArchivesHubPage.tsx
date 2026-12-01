@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
 import { OperationalFeedback } from '../operation/OperationalAccess';
@@ -8,19 +8,27 @@ import { DeletedAccountsPanel } from '../operation/DeletedAccountsPanel';
 import { TeamLifecycleArchive } from '../team/TeamLifecycleArchive';
 import GovernancePage from '../governance/GovernancePage';
 import { RequestArchivesPanel } from '../requests/RequestArchivesPanel';
+import { SecurityBackupArchivePanel } from './SecurityBackupArchivePanel';
 import { paths } from '../../app/routes';
 import './settings.css';
 
 export default function ArchivesHubPage() {
   const auth = useAuth();
-  const [selected, setSelected] = useState('');
-  const [tab, setTab] = useState('');
+  const location = useLocation();
+  const initialState = (location.state ?? null) as { office_id?: string; tab?: string } | null;
+  const [selected, setSelected] = useState(
+    typeof initialState?.office_id === 'string' ? initialState.office_id : '',
+  );
+  const [tab, setTab] = useState(
+    typeof initialState?.tab === 'string' ? initialState.tab : '',
+  );
   const [busy, setBusy] = useState(false);
 
   const contexts = auth.contexts.filter(
     c =>
       c.role_code !== 'client' &&
       (c.permissions.includes('archives.manage') ||
+        (c.role_code === 'owner' && c.permissions.includes('settings.access')) ||
         (['owner', 'admin'].includes(c.role_code) &&
           (c.permissions.includes('users.manage') ||
             (c.permissions.includes('requests.archives.manage') &&
@@ -43,6 +51,9 @@ export default function ArchivesHubPage() {
   const canTeam =
     ['owner', 'admin'].includes(context.role_code) &&
     context.permissions.includes('users.manage');
+
+  const canSecurityBackup =
+    context.role_code === 'owner' && context.permissions.includes('settings.access');
 
   const options = [
     {
@@ -69,6 +80,11 @@ export default function ArchivesHubPage() {
       allowed:
         context.permissions.includes('archives.manage') &&
         ['owner', 'admin'].includes(context.role_code),
+    },
+    {
+      id: 'security-backup',
+      label: 'Segurança e Backup',
+      allowed: canSecurityBackup,
     },
     { id: 'expired', label: 'Links expirados', allowed: canTeam },
     { id: 'accepted', label: 'Convites arquivados', allowed: canTeam },
@@ -159,6 +175,11 @@ export default function ArchivesHubPage() {
               office={context.office_id}
               onPendingChange={setBusy}
               archiveOnly
+            />
+          ) : current === 'security-backup' ? (
+            <SecurityBackupArchivePanel
+              key={context.office_id}
+              office={context.office_id}
             />
           ) : (
             <GovernancePage

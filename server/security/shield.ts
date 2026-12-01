@@ -33,6 +33,23 @@ export function getRecentSecurityEvents(limit = 30): SecurityAlertEvent[] {
   return SECURITY_EVENTS.slice(0, Math.max(1, Math.min(limit, MAX_SECURITY_EVENTS)));
 }
 
+export function clearRecentSecurityEvents(ids?: readonly string[]): number {
+  if (!ids || ids.length === 0) {
+    const count = SECURITY_EVENTS.length;
+    SECURITY_EVENTS.length = 0;
+    return count;
+  }
+  const target = new Set(ids);
+  let removed = 0;
+  for (let i = SECURITY_EVENTS.length - 1; i >= 0; i -= 1) {
+    if (target.has(SECURITY_EVENTS[i].id)) {
+      SECURITY_EVENTS.splice(i, 1);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
 function clientIp(req: Request): string {
   const forwarded = req.get('x-forwarded-for');
   if (forwarded) {
