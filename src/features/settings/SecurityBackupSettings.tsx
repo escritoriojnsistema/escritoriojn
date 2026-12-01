@@ -90,7 +90,6 @@ export function SecurityBackupSettings({
   const [selectedCategories, setSelectedCategories] = useState<CleanupCategoryId[]>([
     'expired_invitations',
     'old_read_notifications',
-    'quarantined_rejected_files',
     'archived_temp_logs',
   ]);
   const [cleanupAgeDays, setCleanupAgeDays] = useState<number>(90);
@@ -189,7 +188,7 @@ export function SecurityBackupSettings({
       setState(result.state);
       setPolicyForm(result.state.policy);
       setNotice(
-        `Backup completo ${result.file_name} gravado e verificado com SHA-256 no cofre do banco de dados.`,
+        `Backup do banco ${result.file_name} gravado e verificado com SHA-256 no cofre. Os objetos físicos do Storage não fazem parte desta cópia.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao gerar o backup no banco de dados.');
@@ -233,16 +232,21 @@ export function SecurityBackupSettings({
     }
     setModalError('');
 
-    // The folder must be chosen before any network await, otherwise the browser no longer
-    // treats the click as a user gesture and silently refuses the directory picker.
+    // Choose the root and create the configured subfolder before any network await.
     let folder: BackupFolder | null = null;
+    let folderPickerUnavailable = false;
     if (preferFolderPicker) {
-      const selection = await pickBackupFolder();
+      const selection = await pickBackupFolder(policyForm.export_folder_name);
       if (selection.kind === 'cancelled') {
         setModalError('Seleção de pasta cancelada. O backup não foi exportado.');
         return;
       }
+      if (selection.kind === 'error') {
+        setModalError(selection.message);
+        return;
+      }
       if (selection.kind === 'picked') folder = selection.folder;
+      else folderPickerUnavailable = true;
     }
 
     setError('');
@@ -253,7 +257,7 @@ export function SecurityBackupSettings({
         office_id: office,
         run_id: backup.id,
         password: pwd,
-        folder_label: folder ? folder.name : policyForm.export_folder_name,
+        folder_label: folder ? folder.name : undefined,
       });
       const bytes = base64ToUint8Array(exported.archive_base64);
       if (folder) {
@@ -267,8 +271,10 @@ export function SecurityBackupSettings({
       closeModal();
       setNotice(
         folder
-          ? `Arquivo único ${exported.file_name} salvo na pasta "${folder.name}", já cifrado com a senha do super administrador. Use-o em "Restaurar do arquivo .jnbak".`
-          : `Arquivo único ${exported.file_name} baixado já cifrado com a senha do super administrador (SHA-256 ${exported.sha256.slice(0, 12)}). Use-o em "Restaurar do arquivo .jnbak".`,
+          ? `Arquivo único ${exported.file_name} salvo na subpasta "${folder.name}" dentro de "${folder.parentName}", já criptografado com a senha do super administrador. A pasta não tem senha própria.${exported.storage_objects_included ? '' : ' Os objetos físicos do Storage ainda não são incluídos nesta versão.'}`
+          : folderPickerUnavailable
+            ? `Arquivo único ${exported.file_name} baixado já criptografado com senha (SHA-256 ${exported.sha256.slice(0, 12)}). Este navegador não permite escolher pasta nesta tela; o arquivo não foi baixado sem proteção.${exported.storage_objects_included ? '' : ' Os objetos físicos do Storage ainda não são incluídos nesta versão.'}`
+            : `Arquivo único ${exported.file_name} baixado já criptografado com senha (SHA-256 ${exported.sha256.slice(0, 12)}). Use-o em "Restaurar do arquivo .jnbak".${exported.storage_objects_included ? '' : ' Os objetos físicos do Storage ainda não são incluídos nesta versão.'}`,
       );
     } catch (err) {
       setModalError(
@@ -415,6 +421,10 @@ export function SecurityBackupSettings({
 
   async function handleConfirmExecuteCleanup(createBackupFirst: boolean) {
     if (busy || blocked || selectedCategories.length === 0) return;
+    if (selectedItemsTotal <= 0) {
+      setError('Nenhum registro elegível foi encontrado na prévia. Atualize a prévia ou ajuste o prazo antes de executar a limpeza.');
+      return;
+    }
     closeModal();
     setError('');
     setNotice('');
@@ -430,7 +440,9 @@ export function SecurityBackupSettings({
       setState(res.state);
       setReloadTick(n => n + 1);
       setNotice(
-        `Limpeza segura concluída no banco: ${res.removed_items} item(ns) removido(s) (${formatBytesPtBr(res.freed_bytes)} liberados). Dados ativos preservados.`,
+        res.removed_items > 0
+          ? `Limpeza executada no banco: ${res.removed_items} registro(s) removido(s). Tamanho lógico estimado associado aos registros: ${formatBytesPtBr(res.freed_bytes)}. O espaço físico é recuperado conforme a manutenção do PostgreSQL.`
+          : 'A execução foi concluída, mas nenhum registro continuava elegível no momento da operação. Nenhum dado foi removido.',
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível concluir a limpeza segura.');
@@ -479,6 +491,8 @@ export function SecurityBackupSettings({
   }
 
   function toggleCategory(id: CleanupCategoryId) {
+    const estimate = cleanupPreview?.categories.find(cat => cat.id === id);
+    if (!estimate || estimate.count <= 0) return;
     setSelectedCategories(prev =>
       prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id],
     );
@@ -731,7 +745,7 @@ export function SecurityBackupSettings({
                     disabled={busy || blocked}
                     onClick={() => void handleRunBackup()}
                   >
-                    Gerar backup completo no banco
+                    Gerar backup do banco
                   </button>
                   <button
                     type="button"
@@ -890,7 +904,7 @@ export function SecurityBackupSettings({
                   </h2>
                 </div>
                 <p className="sb-card-desc">
-                  Alivia o banco de dados removendo apenas itens expirados, descartados ou auxiliares acima do prazo mínimo, sempre protegido por uma cópia verificada no cofre do banco.
+                  Remove registros antigos de convites expirados/revogados, notificações já lidas e comandos ou eventos técnicos. A prévia não apaga dados; a execução só é habilitada quando existem registros elegíveis e exige backup verificado.
                 </p>
 
                 <div className="sb-actions-row">
@@ -926,7 +940,7 @@ export function SecurityBackupSettings({
                       <input
                         type="checkbox"
                         checked={selectedCategories.includes(cat.id)}
-                        disabled={busy || blocked}
+                        disabled={busy || blocked || cat.count === 0}
                         onChange={() => toggleCategory(cat.id)}
                       />
                       <span className="sb-cleanup-cat-body">
@@ -946,13 +960,18 @@ export function SecurityBackupSettings({
                       Clique em &ldquo;Simular limpeza&rdquo; para calcular os itens elegíveis sem alterar dados.
                     </p>
                   )}
+                  {cleanupPreview && cleanupPreview.total_items === 0 && (
+                    <p className="sb-empty">
+                      Nenhum registro atende ao prazo de {cleanupPreview.min_age_days} dias. A limpeza real ficará bloqueada até existir item elegível; a prévia não apaga nada.
+                    </p>
+                  )}
                 </div>
 
                 <div className="sb-actions-row">
                   <button
                     type="button"
                     className="primary-button"
-                    disabled={busy || blocked || selectedCategories.length === 0}
+                    disabled={busy || blocked || selectedCategories.length === 0 || selectedItemsTotal === 0}
                     onClick={() =>
                       setConfirmDialog({
                         kind: 'execute_cleanup',
@@ -960,9 +979,11 @@ export function SecurityBackupSettings({
                       })
                     }
                   >
-                    {hasRecentVerifiedBackup || !needsBackupBeforeCleanup
-                      ? `Executar limpeza segura (${selectedItemsTotal} itens)`
-                      : `Gerar backup no banco e limpar (${selectedItemsTotal} itens)`}
+                    {selectedItemsTotal === 0
+                      ? 'Nenhum item elegível para limpar'
+                      : hasRecentVerifiedBackup || !needsBackupBeforeCleanup
+                        ? `Executar limpeza real (${selectedItemsTotal} itens)`
+                        : `Gerar backup no banco e limpar (${selectedItemsTotal} itens)`}
                   </button>
                 </div>
               </article>
@@ -980,8 +1001,8 @@ export function SecurityBackupSettings({
                         <li key={run.id} className="sb-event-item">
                           <div className="sb-event-main">
                             <strong>
-                              {run.removed_items} item(ns) · {formatBytesPtBr(run.freed_bytes)}{' '}
-                              liberados
+                              {run.removed_items} registro(s) · {formatBytesPtBr(run.freed_bytes)}{' '}
+                              em dados lógicos estimados
                             </strong>
                             <small>
                               {formatDatePtBr(run.created_at)}
@@ -1254,9 +1275,10 @@ export function SecurityBackupSettings({
           >
             <h2 id="sb-export-backup-title">Exportar backup protegido por senha</h2>
             <p>
-              Informe a <strong>mesma senha de login do super administrador</strong>. O sistema
-              confirmará sua identidade e criptografará o arquivo <code>.jnbak</code> com AES-256-GCM
-              derivado da sua senha antes de salvá-lo na pasta escolhida.
+              Informe a <strong>senha de login do super administrador</strong>. O sistema confirma
+              sua identidade e criptografa o arquivo único <code>.jnbak</code> com AES-256-GCM antes
+              de gravá-lo. Quando suportado, a subpasta configurada é criada antes da exportação.
+              A pasta não recebe senha própria; a proteção fica no arquivo.
             </p>
             <div className="sb-modal-box">
               <strong>Cópia selecionada: {confirmDialog.backup.file_name}</strong>
@@ -1265,7 +1287,9 @@ export function SecurityBackupSettings({
                 anexos · {formatBytesPtBr(confirmDialog.backup.stored_bytes)}
               </span>
               <span>
-                Destino: {canPickFolder ? 'Pasta local à sua escolha (arquivo único .jnbak)' : 'Download seguro do arquivo único .jnbak'}
+                Destino: {canPickFolder
+                  ? `Será criada a subpasta "${policyForm.export_folder_name}" dentro do local escolhido.`
+                  : 'Download direto do arquivo único .jnbak já criptografado.'}
               </span>
             </div>
 
@@ -1437,6 +1461,7 @@ export function SecurityBackupSettings({
               Selecione o arquivo único <code>.jnbak</code> exportado e informe a senha usada na
               exportação. O sistema confere o conteúdo antes de alterar qualquer registro e grava
               uma cópia do estado atual no cofre do banco imediatamente antes de restaurar.
+              Esta versão restaura os registros do banco, mas não os bytes físicos dos objetos do Storage.
             </p>
             <p>
               A restauração substitui os registros atuais das tabelas presentes no arquivo. Dados
@@ -1507,6 +1532,14 @@ export function SecurityBackupSettings({
                   No banco agora: {restorePreviewResult.preview.rows_current} registro(s) nas
                   mesmas tabelas
                 </span>
+                <span>
+                  Arquivos físicos do Storage: {restorePreviewResult.storage_objects_included ? 'incluídos no arquivo' : 'não incluídos nesta versão'}
+                </span>
+                {!restorePreviewResult.storage_objects_included && (
+                  <span>
+                    A restauração recupera os registros e metadados do banco. PDFs e anexos armazenados como objetos externos não serão recriados por este arquivo.
+                  </span>
+                )}
                 <span>
                   SHA-256: <span className="sb-hash">{restorePreviewResult.sha256.slice(0, 24)}…</span>
                 </span>
@@ -1607,18 +1640,18 @@ export function SecurityBackupSettings({
           <div className="sb-modal-card">
             <h2 id="sb-confirm-cleanup-title">Confirmar limpeza segura do banco</h2>
             <p>
-              Somente itens descartados, expirados ou auxiliares com mais de{' '}
-              <strong>{cleanupAgeDays} dias</strong> serão removidos. Clientes, solicitações,
+              Somente convites expirados/revogados, notificações já lidas e registros técnicos auxiliares com mais de{' '}
+              <strong>{cleanupAgeDays} dias</strong> serão excluídos. Anexos do Storage, clientes, solicitações,
               caixa, cobranças, documentos válidos e auditoria legal permanecem intactos.
             </p>
             <div className="sb-modal-box">
               <strong>
-                Estimativa: {selectedItemsTotal} item(ns) · {formatBytesPtBr(selectedBytesTotal)}
+                Estimativa: {selectedItemsTotal} registro(s) · {formatBytesPtBr(selectedBytesTotal)}
               </strong>
               <span>
                 {confirmDialog.createBackupFirst
-                  ? 'Um backup completo será gravado e verificado no cofre do banco imediatamente antes da limpeza.'
-                  : 'Backup verificado no cofre do banco já confirmado nas últimas 72 horas.'}
+                  ? 'Um backup do banco será gravado e verificado imediatamente antes da limpeza. Arquivos físicos do Storage não fazem parte desta cópia.'
+                  : 'Backup do banco verificado no cofre nas últimas 72 horas.'}
               </span>
             </div>
             <div className="sb-actions-row">
