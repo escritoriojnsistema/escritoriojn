@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { LogOut, RefreshCw, ArrowLeft, ShieldAlert, WifiOff } from 'lucide-react';
 import { paths } from '../../app/routes';
 import { useAuth } from '../auth/AuthProvider';
+import { RouteLoadingFallback } from '../../ui/SystemLoadingOverlay';
 import './operation.css';
 
 export function OperationalFeedback({ status, client = false }: { status: 'loading' | 'denied' | 'unavailable'; client?: boolean }) {
   const auth = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (status === 'loading') return null;
+  if (status === 'loading') return <RouteLoadingFallback label="Validando acesso..." />;
   const unavailable = status === 'unavailable';
   return (
     <div className="privacy-screen">

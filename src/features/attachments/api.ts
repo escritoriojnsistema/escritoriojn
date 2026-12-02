@@ -3,6 +3,7 @@ import { attachmentBucket, attachmentMaxBytes, attachmentMimeTypes, type Attachm
 import { supabase } from '../auth/browser';
 import { authenticatedFetch } from '../auth/authenticatedFetch';
 import { sessionScope } from '../auth/sessionScope';
+import { loadingCoordinator } from '../../ui/loadingCoordinator';
 
 export class AttachmentsError extends Error {
  constructor(public status:number,public code?:string){
@@ -18,7 +19,7 @@ function privateStorage(session:Session,signal:AbortSignal){
  // requests always use the JWT captured by the enclosing operation guard.
  const storageFetch:typeof fetch=(input,init)=>{
   signal.throwIfAborted();const headers=new Headers(init?.headers);headers.set('Authorization',`Bearer ${session.access_token}`);
-  return fetch(input,{...init,headers,cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(60_000),...(init?.signal?[init.signal]:[])])});
+  return loadingCoordinator.track('data',()=>fetch(input,{...init,headers,cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(60_000),...(init?.signal?[init.signal]:[])])}),'Sincronizando arquivo...');
  };
  return createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:`jn-files-${crypto.randomUUID()}`},global:{headers:{Authorization:`Bearer ${session.access_token}`},fetch:storageFetch}}).storage;
 }

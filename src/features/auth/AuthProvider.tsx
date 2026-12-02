@@ -10,6 +10,7 @@ import { isEndedSession, type SessionEndReason } from './sessionStorage';
 import { consumeVerifiedPortal } from './verifiedPortalContext';
 import { useSessionActivity } from './useSessionActivity';
 import {chooseSessionPortal,forgetSessionPortal,readSessionPortal,rememberSessionPortal} from './sessionPortal';
+import {loadingCoordinator} from '../../ui/loadingCoordinator';
 type AccessState = { status: 'loading' | 'signedOut' | 'expired' | 'authorized' | 'denied' | 'unavailable'; contexts: AccessContext[]; portal?: Portal };
 const initial: AccessState = { status: 'loading', contexts: [] };
 const AuthContext = createContext({ ...initial, sessionKey: '', recovery: false, refresh: () => {}, selectPortal: (_portal:Portal,_expectedScope?:string):boolean => false, endRecovery: () => {}, logout: async () => false });
@@ -79,7 +80,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // Keep a verified environment while the SAME session is checked quietly.
     // A different session stays hidden until its own successful verification.
-    void (async () => {
+    const foregroundCheck = verifiedScope !== scope;
+    const verify = async () => {
       try {
         const response = await fetch('/api/auth/context', { headers: { Authorization: `Bearer ${session.access_token}` }, cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) });
         if (controller.signal.aborted || currentSession.current?.access_token !== session.access_token) return;
@@ -94,7 +96,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         portalChoice.current = {scope,portal:selected}; rememberSessionPortal(session,selected);
         setAccess({ status: contexts.length ? 'authorized' : 'denied', contexts, portal:selected });
       } catch { if (!controller.signal.aborted && currentSession.current?.access_token === session.access_token) { setVerifiedScope(scope); setAccess({ status: 'unavailable', contexts: [], portal }); } }
-    })();
+    };
+    void (foregroundCheck ? loadingCoordinator.track('auth', verify, 'Validando acesso...') : verify());
     return () => controller.abort();
   }, [session?.access_token, session === undefined, revision]);
   async function logout() {

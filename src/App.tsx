@@ -13,6 +13,7 @@ import AccessPage from './features/access/AccessPage';
 import CallbackPage from './features/auth/CallbackPage';
 import ResetPage from './features/auth/ResetPage';
 import InstallPage from './features/pwa/InstallPage';
+import { RouteLoadingFallback, SystemLoadingOverlay } from './ui/SystemLoadingOverlay';
 const OperationalRoutes = lazy(loadOperations);
 function AppRoutes() {
   const { pathname } = useLocation();
@@ -22,7 +23,7 @@ function AppRoutes() {
   // Login/callback must stay mounted while adopting a provider session.
   const operationKey = JSON.stringify([auth.sessionKey, auth.contexts.map(context => [context.office_id, context.user_id, context.role_code, [...context.permissions].sort()])]);
   useEffect(() => { document.title = `Escritório JN | ${pageTitles[normalizePathname(pathname)] ?? 'Página não encontrada'}`; window.scrollTo(0, 0); }, [pathname]);
-  return <><a className="skip-link" href="#conteudo" onClick={event=>{const main=document.getElementById('conteudo');if(main){event.preventDefault();main.tabIndex=-1;main.focus();main.scrollIntoView({block:'start'});}}}>Pular para o conteúdo</a><Routes>
+  return <><SystemLoadingOverlay /><a className="skip-link" href="#conteudo" onClick={event=>{const main=document.getElementById('conteudo');if(main){event.preventDefault();main.tabIndex=-1;main.focus();main.scrollIntoView({block:'start'});}}}>Pular para o conteúdo</a><Routes>
     <Route path={paths.home} element={<HomePage />} />
     <Route path={paths.team} element={<AccessPage key={pathname} />} />
     <Route path={paths.client} element={<AccessPage key={pathname} />} />
@@ -34,7 +35,7 @@ function AppRoutes() {
     <Route path="/termos" element={<PrivacyPage section="terms" />} />
     <Route path="/cookies" element={<PrivacyPage section="cookies" />} />
     <Route path="/instalar" element={<InstallPage/>} />
-    <Route path="*" element={<PortalBoundary><Suspense fallback={null}><OperationalRoutes operationKey={operationKey} /></Suspense></PortalBoundary>} />
+    <Route path="*" element={<PortalBoundary><Suspense fallback={<RouteLoadingFallback />}><OperationalRoutes operationKey={operationKey} /></Suspense></PortalBoundary>} />
 
   </Routes></>;
 }

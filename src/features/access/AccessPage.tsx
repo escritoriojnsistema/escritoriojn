@@ -11,6 +11,7 @@ import { PasswordField } from './PasswordField';
 import { portalLogin, PortalAccessError } from '../auth/portalLogin';
 import {registrationAcceptance} from '../../../shared/registrationAcceptance';
 import {RegistrationAcceptance, type RegistrationAcceptances} from './RegistrationAcceptance';
+import {loadingCoordinator} from '../../ui/loadingCoordinator';
 export default function AccessPage() {
   const location = useLocation();
   const auth=useAuth();
@@ -37,12 +38,16 @@ export default function AccessPage() {
     setBusy(true); setFeedback(null);
     try {
       if (recovery) {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: callbackUrl(team ? 'team' : 'client') });
-        if (error) throw error;
+        await loadingCoordinator.track('auth', async () => {
+          const { error } = await supabase!.auth.resetPasswordForEmail(email, { redirectTo: callbackUrl(team ? 'team' : 'client') });
+          if (error) throw error;
+        }, 'Enviando instruções...');
         setFeedback({ text: 'Se houver uma conta para este e-mail, você receberá as instruções. Abra o link neste mesmo navegador.', error: false });
       } else if (signup) {
-        const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: callbackUrl(), data: { display_name: String(values.get('name')).trim(),jn_client_acceptance:registrationAcceptance } } });
-        if (error) throw error;
+        await loadingCoordinator.track('auth', async () => {
+          const { error } = await supabase!.auth.signUp({ email, password, options: { emailRedirectTo: callbackUrl(), data: { display_name: String(values.get('name')).trim(),jn_client_acceptance:registrationAcceptance } } });
+          if (error) throw error;
+        }, 'Criando sua conta...');
         setFeedback({ text: 'Confira seu e-mail para confirmar o cadastro. Abra o link neste mesmo navegador. Se já tem conta, entre ou recupere sua senha.', error: false });
       } else {
         const controller = new AbortController();

@@ -9,6 +9,7 @@ import { uuidPattern } from '../../../shared/access';
 import { AccessShell } from '../access/AccessShell';
 import {useAuth} from './AuthProvider';
 import {sessionScope} from './sessionScope';
+import {loadingCoordinator} from '../../ui/loadingCoordinator';
 export default function CallbackPage() {
   const navigate = useNavigate();
   const {selectPortal}=useAuth();
@@ -31,6 +32,7 @@ export default function CallbackPage() {
     if(invitation) {
       if(!supabase) {setFailure(callbackFailure({status:503}));return;}
       let active=true;
+      const release=loadingCoordinator.begin('auth','Validando convite...');
       // setSession uses the official SDK and provider identity verification. Neither
       // the URL area nor fragment type grants an office, role or permission.
       void supabase.auth.setSession({access_token:invitation.access_token,refresh_token:invitation.refresh_token}).then(({data,error})=>{
@@ -38,13 +40,14 @@ export default function CallbackPage() {
         if(error || !data.session) {setFailure(callbackFailure(error));return;}
         if(!selectPortal('team',sessionScope(data.session)))return;
         navigate(`${paths.invitation}?id=${encodeURIComponent(invitation.id)}`,{replace:true});
-      }).catch(error=>{if(active)setFailure(callbackFailure(error));});
-      return ()=>{active=false;};
+      }).catch(error=>{if(active)setFailure(callbackFailure(error));}).finally(release);
+      return ()=>{active=false;release();};
     }
     if (!code || code.length > 2048 || hash) { setFailure(callbackFailure(null)); return; }
     if (!supabase) { setFailure(callbackFailure({ status: 503 })); return; }
     let active = true;
     let recovering = false;
+    const release = loadingCoordinator.begin('auth', 'Confirmando acesso...');
     const { data: listener } = supabase.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') recovering = true; });
     void supabase.auth.exchangeCodeForSession(code, { flowId }).then(({ data, error }) => {
       listener.subscription.unsubscribe();
@@ -52,8 +55,8 @@ export default function CallbackPage() {
       if (error || !data.session) { setFailure(callbackFailure(error)); return; }
       if(explicitArea&&!selectPortal(area,sessionScope(data.session)))return;
       navigate(recovering ? `${paths.reset}?area=${area}` : paths.authenticated, { replace: true });
-    }).catch(error => { listener.subscription.unsubscribe(); if (active) setFailure(callbackFailure(error)); });
-    return () => { active = false; listener.subscription.unsubscribe(); };
+    }).catch(error => { listener.subscription.unsubscribe(); if (active) setFailure(callbackFailure(error)); }).finally(release);
+    return () => { active = false; listener.subscription.unsubscribe(); release(); };
   }, [navigate, area, explicitArea, selectPortal]);
   return (
     <AccessShell

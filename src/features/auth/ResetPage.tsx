@@ -6,6 +6,7 @@ import { useAuth } from './AuthProvider';
 import { supabase, authError } from './browser';
 import { AccessShell } from '../access/AccessShell';
 import { PasswordField } from '../access/PasswordField';
+import { loadingCoordinator } from '../../ui/loadingCoordinator';
 export default function ResetPage() {
   const auth = useAuth();
   const [params] = useSearchParams();
@@ -17,9 +18,11 @@ export default function ResetPage() {
     const password = String(new FormData(event.currentTarget).get('password'));
     setBusy(true); setError('');
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
-      const ended = await auth.logout();
+      const ended = await loadingCoordinator.track('auth', async () => {
+        const { error } = await supabase!.auth.updateUser({ password });
+        if (error) throw error;
+        return auth.logout();
+      }, 'Salvando nova senha...');
       if (!ended) { setError('Senha atualizada. Não foi possível encerrar a sessão; saia da conta antes de entrar novamente.'); return; }
       auth.endRecovery();
       navigate(params.get('area') === 'team' ? paths.team : paths.client, { replace: true, state: { passwordUpdated: true } });

@@ -1,0 +1,297 @@
+/* Unified Blurred Loading Overlay (CAR-style frosted backdrop + Animated Golden Caduceus) */
+
+.jn-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: grid;
+  place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(17, 34, 54, 0.58) 0%,
+    rgba(12, 25, 42, 0.48) 55%,
+    rgba(9, 19, 32, 0.44) 100%
+  );
+  backdrop-filter: blur(8px) saturate(112%);
+  -webkit-backdrop-filter: blur(8px) saturate(112%);
+  opacity: 1;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+}
+
+.jn-loading-overlay.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.jn-loading-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px 28px 20px;
+  border-radius: 22px;
+  background: rgba(15, 31, 50, 0.72);
+  border: 1px solid rgba(227, 177, 79, 0.34);
+  box-shadow:
+    0 24px 56px -14px rgba(5, 12, 22, 0.6),
+    0 0 0 1px rgba(255, 255, 255, 0.06) inset,
+    0 0 42px -12px rgba(227, 177, 79, 0.28);
+  animation: jn-loading-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.jn-loading-halo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 118px;
+  height: 118px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(244, 206, 106, 0.16) 0%,
+    rgba(220, 169, 72, 0.06) 52%,
+    transparent 74%
+  );
+}
+
+.jn-loading-halo::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 206, 106, 0.22);
+  animation: jn-halo-breathe 2.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.jn-loading-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.jn-loading-brand {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f5d27a;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.jn-loading-label {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(241, 245, 249, 0.92);
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+/* Golden Caduceus SVG Motion Choreography */
+.jn-caduceus-animated {
+  display: block;
+  overflow: visible;
+}
+
+.jn-caduceus-orb {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jn-orb-glow 2.2s ease-in-out infinite;
+}
+
+.jn-caduceus-wing {
+  transform-box: view-box;
+  transform-origin: 64px 35px;
+}
+
+.jn-caduceus-wing-left {
+  animation: jn-wing-left 2.4s ease-in-out infinite;
+}
+
+.jn-caduceus-wing-right {
+  animation: jn-wing-right 2.4s ease-in-out infinite;
+}
+
+.jn-caduceus-serpent {
+  transform-box: view-box;
+  transform-origin: 64px 82px;
+}
+
+.jn-caduceus-serpent-left {
+  animation: jn-serpent-left-weave 1.65s ease-in-out infinite;
+}
+
+.jn-caduceus-serpent-right {
+  animation: jn-serpent-right-weave 1.65s ease-in-out infinite;
+}
+
+.jn-caduceus-serpent-pulse {
+  stroke-dasharray: 34 156;
+  opacity: 0.92;
+}
+
+.jn-caduceus-serpent-pulse-left {
+  animation: jn-serpent-energy-flow 1.65s linear infinite;
+}
+
+.jn-caduceus-serpent-pulse-right {
+  animation: jn-serpent-energy-flow 1.65s linear infinite;
+  animation-delay: -0.825s;
+}
+
+@keyframes jn-loading-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes jn-halo-breathe {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.32;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.72;
+  }
+}
+
+@keyframes jn-orb-glow {
+  0%,
+  100% {
+    opacity: 0.88;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes jn-wing-left {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(-2.8deg) translateY(-1px);
+  }
+}
+
+@keyframes jn-wing-right {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(2.8deg) translateY(-1px);
+  }
+}
+
+/* Twin opposing organic lateral + vertical serpent weave around the staff */
+@keyframes jn-serpent-left-weave {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scaleX(1) rotate(0deg);
+  }
+  25% {
+    transform: translate(-2.6px, -1.4px) scaleX(1.045) rotate(-1.8deg);
+  }
+  50% {
+    transform: translate(0px, 1.2px) scaleX(0.965) rotate(0.4deg);
+  }
+  75% {
+    transform: translate(2.4px, -0.8px) scaleX(1.035) rotate(1.6deg);
+  }
+}
+
+@keyframes jn-serpent-right-weave {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scaleX(1) rotate(0deg);
+  }
+  25% {
+    transform: translate(2.6px, 1.2px) scaleX(1.045) rotate(1.8deg);
+  }
+  50% {
+    transform: translate(0px, -1.4px) scaleX(0.965) rotate(-0.4deg);
+  }
+  75% {
+    transform: translate(-2.4px, 0.8px) scaleX(1.035) rotate(-1.6deg);
+  }
+}
+
+/* Molten-gold energy shimmer gliding upward from tail through the figure-8 loops to heads */
+@keyframes jn-serpent-energy-flow {
+  from {
+    stroke-dashoffset: -190;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .jn-loading-stage {
+    padding: 20px 24px 18px;
+    border-radius: 18px;
+    gap: 12px;
+  }
+
+  .jn-loading-halo {
+    width: 102px;
+    height: 102px;
+  }
+
+  .jn-caduceus-animated {
+    width: 88px;
+    height: 88px;
+  }
+
+  .jn-loading-brand {
+    font-size: 11px;
+  }
+
+  .jn-loading-label {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jn-loading-stage,
+  .jn-loading-halo::after,
+  .jn-caduceus-orb,
+  .jn-caduceus-wing-left,
+  .jn-caduceus-wing-right,
+  .jn-caduceus-serpent-left,
+  .jn-caduceus-serpent-right,
+  .jn-caduceus-serpent-pulse-left,
+  .jn-caduceus-serpent-pulse-right {
+    animation: none;
+  }
+
+  .jn-caduceus-serpent-pulse {
+    opacity: 0.45;
+    stroke-dasharray: none;
+  }
+
+  .jn-loading-overlay {
+    transition: opacity 120ms linear;
+  }
+}
