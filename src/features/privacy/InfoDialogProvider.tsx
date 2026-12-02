@@ -45,7 +45,7 @@ export function InfoDialogProvider({ children }: { children: ReactNode }) {
         {section && (
           <div className="quick-info-shell">
             <div className="quick-info-actions">
-              <Brand light emblem="scale" decorative />
+              <Brand light emblem="caduceus" decorative />
               <button
                 type="button"
                 className="quick-info-close"

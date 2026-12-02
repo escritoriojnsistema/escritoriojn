@@ -36,7 +36,7 @@ export function AccessShell({
   return (
     <div className="access-layout">
       <aside className="access-visual" aria-label="Escritório JN">
-        <Brand light emblem="scale" />
+        <Brand light emblem="caduceus" />
         <div className="access-visual-copy">
           <p className="eyebrow">Escritório JN</p>
           <h2>
@@ -65,7 +65,7 @@ export function AccessShell({
             <span className="back-label">{recovery ? 'Voltar' : 'Voltar ao início'}</span>
           </Link>
           <div className="mobile-brand">
-            <Brand light emblem="scale" />
+            <Brand light emblem="caduceus" />
           </div>
         </header>
 

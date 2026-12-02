@@ -48,12 +48,14 @@
   padding-top: 4px;
 }
 
-.brand-scale-icon {
-  color: #c5963a;
+.brand-scale-icon,
+.brand-emblem-icon {
+  color: #dca948;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  line-height: 0;
 }
 
 .operation-sidebar .brand {
@@ -67,11 +69,22 @@
   min-height: auto;
 }
 
+.operation-sidebar .brand-emblem-icon svg {
+  width: 40px;
+  height: 40px;
+}
+
 .operation-drawer .brand {
   gap: 10px;
   padding: 0;
   border-bottom: 0;
   width: auto;
+}
+
+.operation-drawer .brand-emblem-icon svg,
+.operation-mobile-bar .brand-emblem-icon svg {
+  width: 30px;
+  height: 30px;
 }
 
 .operation-sidebar .brand-label {

@@ -6,7 +6,7 @@ import { paths } from './routes';
 export function SiteHeader() {
   return (
     <header className="site-header">
-      <Brand light emblem="scale" />
+      <Brand light emblem="caduceus" />
       <div className="header-access">
         <span>Seu processo em boas mãos.</span>
         <nav aria-label="Acesso">

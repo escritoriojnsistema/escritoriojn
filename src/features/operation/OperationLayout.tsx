@@ -209,7 +209,7 @@ export function OperationLayout({
     >
       <aside className="operation-sidebar" aria-label="Navegação principal">
         <div className="operation-sidebar-top">
-          <Brand light emblem="scale" to={home} />
+          <Brand light emblem="caduceus" to={home} />
           <p className="operation-area">{client ? 'Área do cliente' : 'Área da equipe'}</p>
           {navigation('Navegação da operação')}
           {contextActions && (
@@ -228,7 +228,7 @@ export function OperationLayout({
 
       <div className="operation-body">
         <header className="operation-mobile-bar" aria-label="Barra da conta">
-          <Brand light emblem="scale" to={home} />
+          <Brand light emblem="caduceus" to={home} />
           <span className="operation-bar-title">
             {client ? 'Área do cliente' : 'Painel operacional'}
           </span>
@@ -338,7 +338,7 @@ export function OperationLayout({
         }}
       >
         <div className="operation-drawer-header">
-          <Brand light emblem="scale" to={home} />
+          <Brand light emblem="caduceus" to={home} />
           <button
             className="operation-icon-button"
             aria-label="Fechar menu"

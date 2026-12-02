@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Scale } from 'lucide-react';
+import { BrandEmblem } from '../../ui/BrandEmblem';
 import {
   copyrightNotice,
   defaultCopyright,
@@ -95,7 +95,7 @@ export function CopyrightPage({
       <header className="privacy-doc-header">
         <div className="privacy-doc-title-row">
           <span className="privacy-doc-icon" aria-hidden="true">
-            <Scale size={20} strokeWidth={1.9} />
+            <BrandEmblem size={28} />
           </span>
           <div>
             <p className="eyebrow">Identificação institucional</p>

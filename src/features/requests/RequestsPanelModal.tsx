@@ -54,7 +54,7 @@ export function RequestsPanelModal({
     >
       <div className="requests-panel-dialog-bar">
         <div className="requests-panel-dialog-brand">
-          <Brand light emblem="scale" decorative />
+          <Brand light emblem="caduceus" decorative />
           <h2>{title}</h2>
         </div>
         <button
