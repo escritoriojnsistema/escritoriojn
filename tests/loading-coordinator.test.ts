@@ -140,6 +140,7 @@ test('chained DB requests within releaseGraceMs never flicker the overlay', () =
     clearTimer: clock.clearTimer,
   });
 
+  coord.beginRouteTransition('/caixa', 'Atualizando dados...');
   const end1 = coord.begin('data');
   clock.advance(280);
   end1();

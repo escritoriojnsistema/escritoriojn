@@ -42,6 +42,10 @@ export interface ScreenTimingRecord {
 export interface CoordinatorOptions {
   /** Window holding the overlay across route mount -> useEffect DB fetch launch. */
   routeSettleMs?: number;
+  /** Maximum time the initial screen hydration may keep data requests foregrounded. */
+  hydrationMaxMs?: number;
+  /** Quiet window after the last initial query so chained queries stay foregrounded. */
+  hydrationSettleMs?: number;
   /** Brief grace period after activeCount hits 0 so chained DB fetches never flicker. */
   releaseGraceMs?: number;
   /** Minimum visible duration once shown to prevent jarring strobe blinks. */
@@ -61,6 +65,8 @@ interface ActiveToken {
   kind: LoadingKind;
   label?: string;
   startedAt: number;
+  /** Only tokens created during the initial screen hydration drive the overlay. */
+  show: boolean;
 }
 
 const SILENT_PATH_PATTERNS: readonly RegExp[] = [
@@ -108,6 +114,8 @@ export function isSilentBackgroundRequest(path: string): boolean {
 
 export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
   const routeSettleMs = options.routeSettleMs ?? 160;
+  const hydrationMaxMs = options.hydrationMaxMs ?? 4_000;
+  const hydrationSettleMs = options.hydrationSettleMs ?? 250;
   const releaseGraceMs = options.releaseGraceMs ?? 90;
   const minVisibleMs = options.minVisibleMs ?? 260;
   const exitDurationMs = options.exitDurationMs ?? 200;
@@ -130,6 +138,15 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
   let routeLatchTimer: ReturnType<typeof setTimeout> | null = null;
   let routeLatchToken: number | null = null;
 
+  // The blurred overlay is only shown while a screen is being opened and its
+  // first database queries are hydrating. Any later request (user action,
+  // refresh, notification heartbeat, in-screen panel) stays silent so screens
+  // never start "loading by themselves" after they are already loaded.
+  let hydrating = false;
+  let hydrationDataSeen = false;
+  let hydrationTimer: ReturnType<typeof setTimeout> | null = null;
+  let hydrationSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
   // Per-route screen opening & DB hydration timings (in-memory only, bounded to 40 entries)
   const timings: ScreenTimingRecord[] = [];
   let currentRouteTiming: ScreenTimingRecord | null = null;
@@ -142,9 +159,59 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
     activeCount: 0,
   };
 
+  function showingCount(): number {
+    let count = 0;
+    for (const token of active.values()) if (token.show) count += 1;
+    return count;
+  }
+
+  function showingDataCount(): number {
+    let count = 0;
+    for (const token of active.values()) {
+      if (token.show && token.kind === 'data') count += 1;
+    }
+    return count;
+  }
+
+  function startHydration() {
+    hydrating = true;
+    hydrationDataSeen = false;
+    if (hydrationSettleTimer !== null) {
+      clearTimer(hydrationSettleTimer);
+      hydrationSettleTimer = null;
+    }
+    if (hydrationTimer !== null) clearTimer(hydrationTimer);
+    hydrationTimer = setTimer(() => {
+      hydrationTimer = null;
+      hydrating = false;
+    }, hydrationMaxMs);
+  }
+
+  function scheduleHydrationEnd() {
+    if (hydrationSettleTimer !== null) clearTimer(hydrationSettleTimer);
+    hydrationSettleTimer = setTimer(() => {
+      hydrationSettleTimer = null;
+      endHydration();
+    }, hydrationSettleMs);
+  }
+
+  function endHydration() {
+    hydrating = false;
+    hydrationDataSeen = false;
+    if (hydrationTimer !== null) {
+      clearTimer(hydrationTimer);
+      hydrationTimer = null;
+    }
+    if (hydrationSettleTimer !== null) {
+      clearTimer(hydrationSettleTimer);
+      hydrationSettleTimer = null;
+    }
+  }
+
   function resolvePriority(): { kind: LoadingKind; label: string } {
     let best: ActiveToken | null = null;
     for (const token of active.values()) {
+      if (!token.show) continue;
       if (!best || KIND_PRIORITY[token.kind] >= KIND_PRIORITY[best.kind]) {
         best = token;
       }
@@ -158,7 +225,8 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
 
   function emit() {
     const resolved = resolvePriority();
-    if (active.size > 0) {
+    const count = showingCount();
+    if (count > 0) {
       lastKind = resolved.kind;
       lastLabel = resolved.label;
     }
@@ -167,7 +235,7 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
       exiting,
       kind: lastKind,
       label: lastLabel,
-      activeCount: active.size,
+      activeCount: count,
     };
     if (
       snapshot.visible === next.visible &&
@@ -217,14 +285,14 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
 
     releaseTimer = setTimer(() => {
       releaseTimer = null;
-      if (active.size > 0) return;
+      if (showingCount() > 0) return;
       finalizeRouteTiming();
       exiting = true;
       emit();
 
       exitTimer = setTimer(() => {
         exitTimer = null;
-        if (active.size > 0) return;
+        if (showingCount() > 0) return;
         visible = false;
         exiting = false;
         emit();
@@ -235,7 +303,17 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
   function begin(kind: LoadingKind, label?: string): () => void {
     const id = nextId++;
     const startedAt = now();
-    active.set(id, { id, kind, label, startedAt });
+    // `auth`/`route` always drive the overlay; `data` only during the initial
+    // hydration of a freshly opened screen.
+    const show = kind !== 'data' || hydrating;
+    if (kind === 'data' && hydrating) {
+      hydrationDataSeen = true;
+      if (hydrationSettleTimer !== null) {
+        clearTimer(hydrationSettleTimer);
+        hydrationSettleTimer = null;
+      }
+    }
+    active.set(id, { id, kind, label, startedAt, show });
 
     if (kind === 'data' && currentRouteTiming && currentRouteTiming.dbReadyAt === null) {
       currentRouteTiming.requestCount += 1;
@@ -245,6 +323,47 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
       }
     }
 
+    if (show) {
+      cancelPendingRelease();
+      if (!visible) {
+        visible = true;
+        exiting = false;
+        shownAt = startedAt;
+      } else if (exiting) {
+        exiting = false;
+      }
+    }
+    emit();
+
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      active.delete(id);
+      if (hydrating && hydrationDataSeen && showingDataCount() === 0) {
+        scheduleHydrationEnd();
+      }
+      if (showingCount() === 0) {
+        scheduleHide();
+      }
+      emit();
+    };
+  }
+
+  function openRouteLatch(label: string, onSettled?: () => void) {
+    if (routeLatchTimer !== null) {
+      clearTimer(routeLatchTimer);
+      routeLatchTimer = null;
+    }
+    if (routeLatchToken !== null) {
+      active.delete(routeLatchToken);
+      routeLatchToken = null;
+    }
+
+    const startedAt = now();
+    const id = nextId++;
+    routeLatchToken = id;
+    active.set(id, { id, kind: 'route', label, startedAt, show: true });
     cancelPendingRelease();
     if (!visible) {
       visible = true;
@@ -255,16 +374,21 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
     }
     emit();
 
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      active.delete(id);
-      if (active.size === 0) {
-        scheduleHide();
+    routeLatchTimer = setTimer(() => {
+      routeLatchTimer = null;
+      if (routeLatchToken === id) {
+        routeLatchToken = null;
+        active.delete(id);
+        // No foreground query was launched while the screen mounted: stop
+        // hydrating so a later click/refresh never opens the fullscreen overlay.
+        if (!hydrationDataSeen) endHydration();
+        onSettled?.();
+        if (showingCount() === 0) {
+          scheduleHide();
+        }
+        emit();
       }
-      emit();
-    };
+    }, routeSettleMs);
   }
 
   function beginRouteTransition(pathname: string, label = 'Carregando tela...'): void {
@@ -283,43 +407,24 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
     timings.push(record);
     if (timings.length > 40) timings.shift();
 
-    if (routeLatchTimer !== null) {
-      clearTimer(routeLatchTimer);
-      routeLatchTimer = null;
-    }
-    if (routeLatchToken !== null) {
-      active.delete(routeLatchToken);
-      routeLatchToken = null;
-    }
-
-    const id = nextId++;
-    routeLatchToken = id;
-    active.set(id, { id, kind: 'route', label, startedAt });
-    cancelPendingRelease();
-    if (!visible) {
-      visible = true;
-      exiting = false;
-      shownAt = startedAt;
-    } else if (exiting) {
-      exiting = false;
-    }
-    emit();
-
-    routeLatchTimer = setTimer(() => {
-      routeLatchTimer = null;
-      if (routeLatchToken === id) {
-        routeLatchToken = null;
-        active.delete(id);
-        if (currentRouteTiming === record && record.routeReadyAt === null) {
-          record.routeReadyAt = now();
-          record.routeOpenMs = Math.max(0, Math.round(record.routeReadyAt - record.startedAt));
-        }
-        if (active.size === 0) {
-          scheduleHide();
-        }
-        emit();
+    startHydration();
+    openRouteLatch(label, () => {
+      if (currentRouteTiming === record && record.routeReadyAt === null) {
+        record.routeReadyAt = now();
+        record.routeOpenMs = Math.max(0, Math.round(record.routeReadyAt - record.startedAt));
       }
-    }, routeSettleMs);
+    });
+  }
+
+  /**
+   * Marks the start of a new screen inside the same route (for example opening
+   * one request, then its create/edit sub-view). Only the queries launched while
+   * this screen hydrates keep the fullscreen overlay; everything after it is
+   * silent so the opened screen remains fully interactive.
+   */
+  function beginScreen(label = 'Carregando tela...'): void {
+    startHydration();
+    openRouteLatch(label);
   }
 
   async function track<T>(kind: LoadingKind, work: () => Promise<T>, label?: string): Promise<T> {
@@ -360,6 +465,7 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
       routeLatchTimer = null;
     }
     routeLatchToken = null;
+    endHydration();
     active.clear();
     visible = false;
     exiting = false;
@@ -371,6 +477,7 @@ export function createLoadingCoordinator(options: CoordinatorOptions = {}) {
   return {
     begin,
     beginRouteTransition,
+    beginScreen,
     track,
     trackFetch,
     subscribe,

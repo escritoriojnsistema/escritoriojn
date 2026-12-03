@@ -38,6 +38,7 @@ import {
 } from '../../../shared/requests';
 import { paths } from '../../app/routes';
 import { useAuth } from '../auth/AuthProvider';
+import { loadingCoordinator } from '../../ui/loadingCoordinator';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
 import { CrossLink } from '../operation/CrossLink';
 import { OperationalFeedback } from '../operation/OperationalAccess';
@@ -493,6 +494,9 @@ function RequestsWorkspace({
     setFeedback('');
     setDispatchOpen(false);
     setArchiveTools(false);
+    loadingCoordinator.beginScreen(
+      next === 'list' ? 'Carregando solicitações...' : 'Carregando atendimento...',
+    );
     setView(next);
     window.scrollTo(0, 0);
     return true;
