@@ -21,14 +21,15 @@ import {
   type RequestStatus,
   type StaffRequestDetail,
 } from '../../../shared/requests';
-import { Link } from 'react-router-dom';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
+import { RequestWorkflowStepper } from './RequestWorkflowStepper';
 import { serviceMoney } from '../../../shared/services';
 import { AccountCorrectionDetail } from './AccountCorrectionDetail';
 import { RequestReviewStatus } from './RequestReviewStatus';
 import { RequestPicker } from './RequestPicker';
 import { RequestItems, itemInputs, type DraftItem } from './RequestItems';
-import type { RequestsError } from './api';
+import { requestsApi, type RequestsError } from './api';
 import type { RequestDeletionResult } from '../../../shared/requestDeletion';
 import { RequestDeleteSection } from './RequestDeleteModal';
 import { ManualPaymentAction } from '../cash/ManualPaymentAction';
@@ -61,6 +62,9 @@ export function RequestDetail({
   onActionsChange,
   onDeleted,
   onArchived,
+  defaultOpenManualPayment = false,
+  originFilters,
+  returnRefreshSignal = 0,
 }: {
   office: string;
   data: Detail;
@@ -75,14 +79,22 @@ export function RequestDetail({
   onActionsChange?: (v: ReactNode) => void;
   onDeleted?: (result: RequestDeletionResult) => void;
   onArchived?: () => void;
+  defaultOpenManualPayment?: boolean;
+  originFilters?: { scope?: string; status?: string; query?: string };
+  returnRefreshSignal?: number;
 }) {
   const [ruralExpanded, setRuralExpanded] = useState(false);
   const [specializedExpanded, setSpecializedExpanded] = useState(false);
+  const [manualPaymentOpen, setManualPaymentOpen] = useState(
+    defaultOpenManualPayment,
+  );
+  const [workflowRefresh, setWorkflowRefresh] = useState(0);
 
   useEffect(() => {
     setRuralExpanded(false);
     setSpecializedExpanded(false);
-  }, [data.id]);
+    setManualPaymentOpen(defaultOpenManualPayment);
+  }, [data.id, defaultOpenManualPayment]);
 
   const presentation = getRequestStatusPresentation(
     data.portal
@@ -131,13 +143,24 @@ export function RequestDetail({
         </div>
         <div className="requests-detail-shortcuts">
           {canFilesLink && (
-            <Link
+            <CrossLink
               className="requests-shortcut-btn"
               aria-disabled={busy || undefined}
               onClick={e => {
                 if (busy) e.preventDefault();
               }}
               to={paths.attachments}
+              origin={{
+                office_id: office,
+                request_id: data.id,
+                protocol: data.protocol,
+                ...(originFilters?.scope ? { scope: originFilters.scope } : {}),
+                ...(originFilters?.status
+                  ? { status: originFilters.status }
+                  : {}),
+                ...(originFilters?.query ? { query: originFilters.query } : {}),
+                label: `Voltar para ${data.protocol}`,
+              }}
               state={{
                 office_id: office,
                 request_id: data.id,
@@ -146,31 +169,53 @@ export function RequestDetail({
             >
               <Paperclip size={15} aria-hidden="true" />
               <span>Anexos deste atendimento</span>
-            </Link>
+            </CrossLink>
           )}
           {canChecklistLink && (
-            <Link
+            <CrossLink
               className="requests-shortcut-btn"
               to={paths.checklists}
+              origin={{
+                office_id: office,
+                request_id: data.id,
+                protocol: data.protocol,
+                ...(originFilters?.scope ? { scope: originFilters.scope } : {}),
+                ...(originFilters?.status
+                  ? { status: originFilters.status }
+                  : {}),
+                ...(originFilters?.query ? { query: originFilters.query } : {}),
+                label: `Voltar para ${data.protocol}`,
+              }}
               state={{ office_id: office, request_id: data.id }}
             >
               <CheckSquare size={15} aria-hidden="true" />
               <span>Ver checklist e pendências</span>
-            </Link>
+            </CrossLink>
           )}
           {data.portal && (
-            <Link
+            <CrossLink
               className="requests-shortcut-btn"
               aria-disabled={busy || undefined}
               onClick={e => {
                 if (busy) e.preventDefault();
               }}
               to={paths.clientPayments}
+              portal="client"
+              origin={{
+                office_id: office,
+                request_id: data.id,
+                protocol: data.protocol,
+                ...(originFilters?.status
+                  ? { status: originFilters.status }
+                  : {}),
+                ...(originFilters?.query ? { query: originFilters.query } : {}),
+                label: `Voltar para ${data.protocol}`,
+              }}
               state={{ office_id: office, request_id: data.id }}
             >
               <CreditCard size={15} aria-hidden="true" />
               <span>Ver cobrança e pagamento</span>
-            </Link>
+            </CrossLink>
           )}
         </div>
       </header>
@@ -270,6 +315,37 @@ export function RequestDetail({
           )}
 
         <div hidden={ruralExpanded || specializedExpanded}>
+          {!data.correction && !(data.portal && data.linked_view) && (
+            <RequestWorkflowStepper
+              key={`workflow:${data.id}`}
+              office={office}
+              data={data}
+              permissions={permissions}
+              busy={busy}
+              refreshSignal={workflowRefresh + returnRefreshSignal}
+              originFilters={originFilters}
+              onOpenManualPayment={
+                data.portal
+                  ? undefined
+                  : () => {
+                      setManualPaymentOpen(true);
+                    }
+              }
+              onWorkflowUpdated={() => {
+                void requestsApi
+                  .detail(office, data.id)
+                  .then(refreshed => {
+                    onUpdated?.(refreshed);
+                  })
+                  .catch(() => {
+                    // Stepper already updated its own state; ignore secondary detail refresh error
+                  });
+              }}
+              onFailure={onFailure}
+              onPendingChange={onPendingChange}
+            />
+          )}
+
           <dl className="service-facts">
             <div>
               <dt>Abertura</dt>
@@ -390,6 +466,9 @@ export function RequestDetail({
                 data={data}
                 permissions={permissions}
                 busy={busy}
+                manualPaymentOpen={manualPaymentOpen}
+                originFilters={originFilters}
+                onPaymentRecorded={() => setWorkflowRefresh(n => n + 1)}
                 onMutate={onMutate}
                 onFailure={onFailure}
               />
@@ -422,6 +501,9 @@ function StaffDetail({
   data,
   permissions,
   busy,
+  manualPaymentOpen,
+  originFilters,
+  onPaymentRecorded,
   onMutate,
   onFailure,
 }: {
@@ -429,6 +511,9 @@ function StaffDetail({
   data: StaffRequestDetail;
   permissions: string[];
   busy: boolean;
+  manualPaymentOpen: boolean;
+  originFilters?: { scope?: string; status?: string; query?: string };
+  onPaymentRecorded: () => void;
   onMutate: (mutation: RequestMutation) => void;
   onFailure: (failure: RequestsError) => void;
 }) {
@@ -469,7 +554,7 @@ function StaffDetail({
         </p>
       )}
 
-      {data.can_update && data.status === 'aberto' && (
+      {data.correction && data.can_update && data.status === 'aberto' && (
         <button
           className="primary-button"
           disabled={busy}
@@ -490,8 +575,9 @@ function StaffDetail({
         <strong>{serviceMoney(total)}</strong>
       </p>
       <p className="customer-note">
-        Valores preservados na abertura/classificação. Concluir não confirma
-        quitação, aprovação, assinatura ou entrega.
+        Valores preservados na abertura/classificação. A conclusão da
+        solicitação ocorre somente após revisão, confirmação do pagamento no
+        Caixa e registro da entrega.
       </p>
 
       {data.status !== 'cancelado' && (
@@ -503,7 +589,10 @@ function StaffDetail({
           origin={data.origin}
           customerName={data.customer_name}
           disabled={busy}
+          defaultOpen={manualPaymentOpen}
+          originFilters={originFilters}
           returnLabel={`Voltar para ${data.protocol}`}
+          onPaymentRecorded={onPaymentRecorded}
         />
       )}
 
@@ -672,8 +761,18 @@ function RequestActions({
   const canTransfer =
     data.can_transfer && permissions.includes('requests.transfer');
 
+  const allowedManualStatuses = requestStatuses.filter(s => {
+    if (s === 'cancelado') return canCancel;
+    if (!canUpdate) return false;
+    if (!data.correction && s === 'concluido') return false;
+    return true;
+  });
+
   useEffect(() => {
-    setStatus(canUpdate ? data.status : 'cancelado');
+    const fallbackStatus = allowedManualStatuses.includes(data.status)
+      ? data.status
+      : (allowedManualStatuses[0] ?? 'cancelado');
+    setStatus(fallbackStatus);
     setReason('');
     setNote('');
     setTransferReason('');
@@ -682,7 +781,7 @@ function RequestActions({
     setError('');
     setItems([]);
     setTriageReason('');
-  }, [data.version, data.status, canUpdate]);
+  }, [data.version, data.status, canUpdate, canCancel]);
 
   function run(event: FormEvent, mutation: () => RequestMutation) {
     event.preventDefault();
@@ -778,13 +877,11 @@ function RequestActions({
                     value={status}
                     onChange={e => setStatus(e.target.value as RequestStatus)}
                   >
-                    {requestStatuses
-                      .filter(s => (s === 'cancelado' ? canCancel : canUpdate))
-                      .map(s => (
-                        <option key={s} value={s}>
-                          {requestStatusLabels[s]}
-                        </option>
-                      ))}
+                    {allowedManualStatuses.map(s => (
+                      <option key={s} value={s}>
+                        {requestStatusLabels[s]}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label className="team-field">
@@ -825,6 +922,13 @@ function RequestActions({
                     </label>
                   ))}
                 </fieldset>
+              )}
+              {!data.correction && (
+                <p className="customer-note">
+                  A conclusão e entrega seguem exclusivamente o fluxo sequencial
+                  de 5 etapas (Início → Execução → Revisão → Pagamento → Entrega)
+                  acima.
+                </p>
               )}
               <button className="team-text-button" disabled={busy}>
                 Alterar status

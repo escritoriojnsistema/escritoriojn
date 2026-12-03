@@ -34,6 +34,10 @@ import {
 import { paths } from '../../app/routes';
 import { useAuth } from '../auth/AuthProvider';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
+import {
+  consumePendingReturnPatch,
+  useCrossNavigation,
+} from '../operation/navigationHistory';
 import { OperationalFeedback } from '../operation/OperationalAccess';
 import { AttachmentRequestPicker } from './AttachmentRequestPicker';
 import { AttachmentManagement } from './AttachmentManagement';
@@ -169,6 +173,9 @@ function AttachmentsWorkspace({
   const canManage = !client && context.permissions.includes('files.manage');
 
   const [request, setRequest] = useState<AttachmentRequestOption>();
+  const activeRequestIdRef = useRef<string | undefined>(undefined);
+  activeRequestIdRef.current = request?.id;
+  const crossNav = useCrossNavigation(client ? 'client' : 'team');
   const [itemId, setItemId] = useState('');
   const [classification, setClassification] =
     useState<AttachmentClassification>('documento');
@@ -254,25 +261,35 @@ function AttachmentsWorkspace({
   }, []);
 
   useEffect(() => {
-    const target = location.state;
+    const pendingPatch = consumePendingReturnPatch(location.pathname);
+    const target: Record<string, unknown> = {
+      ...(location.state && typeof location.state === 'object'
+        ? (location.state as Record<string, unknown>)
+        : {}),
+      ...(pendingPatch ?? {}),
+    };
     if (
-      target?.office_id !== office ||
-      typeof target?.request_id !== 'string' ||
-      !uuidPattern.test(target.request_id)
+      (target.office_id && target.office_id !== office) ||
+      typeof target.request_id !== 'string' ||
+      !uuidPattern.test(target.request_id) ||
+      activeRequestIdRef.current === target.request_id
     ) {
       return;
     }
+    const targetRequestId = target.request_id;
     const ctl = new AbortController();
     initialContext.current = ctl;
     const query =
       typeof target.request_protocol === 'string'
         ? target.request_protocol
-        : target.request_id;
+        : typeof target.protocol === 'string'
+          ? target.protocol
+          : targetRequestId;
     attachmentsApi
       .requests(office, query, 1, REQUESTS_BATCH_SIZE, ctl.signal)
       .then(v => {
         if (ctl.signal.aborted) return;
-        const found = v.items.find(x => x.id === target.request_id);
+        const found = v.items.find(x => x.id === targetRequestId);
         if (found && !busyRef.current) {
           selectRequest(found, false);
         } else {
@@ -283,7 +300,7 @@ function AttachmentsWorkspace({
         if (!ctl.signal.aborted) fail(attachmentsError(e));
       });
     return () => ctl.abort();
-  }, [location.key, office, fail]);
+  }, [location.key, location.pathname, office, fail]);
 
   const loadMore = useCallback(
     (nextPage: number, expectedKey: string) => {
@@ -477,6 +494,11 @@ function AttachmentsWorkspace({
     setClassification('documento');
     if (fileInput.current) fileInput.current.value = '';
     setRequest(value);
+    activeRequestIdRef.current = value.id;
+    crossNav.syncCurrentState({
+      office_id: office,
+      request_id: value.id,
+    });
     setItemId('');
     setResource({});
     renewAttempt();

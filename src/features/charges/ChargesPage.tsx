@@ -30,6 +30,11 @@ import { ManualPaymentAction } from '../cash/ManualPaymentAction';
 import { TeamCollectionPanel } from '../cash/TeamCollectionPanel';
 import { OperationalFeedback } from '../operation/OperationalAccess';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
+import { CrossLink } from '../operation/CrossLink';
+import {
+  consumePendingReturnPatch,
+  useCrossNavigation,
+} from '../operation/navigationHistory';
 import { smartDocumentsApi } from '../smartDocuments/api';
 import { chargesApi, chargesError, ChargesError } from './api';
 import { ChargeRequestPicker } from './ChargeRequestPicker';
@@ -57,9 +62,13 @@ type ChargeState = {
 export default function ChargesPage({
   embedded = false,
   office: fixedOffice,
+  initialRequestId,
+  onNavigateToCashTab,
 }: {
   embedded?: boolean;
   office?: string;
+  initialRequestId?: string;
+  onNavigateToCashTab?: (tab: 'charges' | 'own' | 'configuration') => void;
 } = {}) {
   const auth = useAuth();
   const location = useLocation();
@@ -97,6 +106,8 @@ export default function ChargesPage({
       context={context}
       contexts={contexts}
       embedded={embedded}
+      initialRequestId={initialRequestId}
+      onNavigateToCashTab={onNavigateToCashTab}
       onOffice={setOffice}
     />
   );
@@ -106,20 +117,63 @@ function Workspace({
   context,
   contexts,
   embedded,
+  initialRequestId,
+  onNavigateToCashTab,
   onOffice,
 }: {
   context: AccessContext;
   contexts: AccessContext[];
   embedded: boolean;
+  initialRequestId?: string;
+  onNavigateToCashTab?: (tab: 'charges' | 'own' | 'configuration') => void;
   onOffice: (id: string) => void;
 }) {
-  const location = useLocation();
-  const [request, setRequest] = useState<string>(
-    location.state?.office_id === context.office_id &&
+  const { syncCurrentState, location } = useCrossNavigation('team');
+  const lastInitialRequestRef = useRef<string | undefined>(initialRequestId);
+  const [request, setRequest] = useState<string>(() => {
+    if (embedded && initialRequestId) return initialRequestId;
+    return location.state?.office_id === context.office_id &&
       typeof location.state?.request_id === 'string'
       ? location.state.request_id
-      : '',
-  );
+      : '';
+  });
+  useEffect(() => {
+    if (embedded) {
+      if (initialRequestId && initialRequestId !== lastInitialRequestRef.current) {
+        lastInitialRequestRef.current = initialRequestId;
+        setRequest(initialRequestId);
+      }
+      return;
+    }
+    const pendingPatch = consumePendingReturnPatch(location.pathname);
+    const merged: Record<string, unknown> = {
+      ...(location.state && typeof location.state === 'object'
+        ? (location.state as Record<string, unknown>)
+        : {}),
+      ...(pendingPatch ?? {}),
+    };
+    if (
+      (!merged.office_id || merged.office_id === context.office_id) &&
+      typeof merged.request_id === 'string' &&
+      merged.request_id !== request
+    ) {
+      setRequest(merged.request_id);
+    }
+  }, [
+    embedded,
+    initialRequestId,
+    location.key,
+    location.pathname,
+    location.state,
+    context.office_id,
+  ]);
+  useEffect(() => {
+    if (embedded) return;
+    syncCurrentState({
+      office_id: context.office_id,
+      request_id: request || undefined,
+    });
+  }, [embedded, context.office_id, request, syncCurrentState]);
   const [chargeState, setChargeState] = useState<ChargeState>();
   const [error, setError] = useState<ChargesError>();
   const [feedback, setFeedback] = useState('');
@@ -480,15 +534,22 @@ function Workspace({
                       <p className="customer-note">
                         <strong>Cobrança cancelada.</strong> O registro continua
                         disponível para consulta no histórico financeiro.{' '}
-                        <Link
+                        <CrossLink
                           to={paths.requests}
+                          origin={{
+                            office_id: context.office_id,
+                            request_id: data.request_id,
+                            protocol: data.protocol,
+                            ...(embedded ? { tab: 'charges' } : {}),
+                            label: `Voltar à cobrança ${data.protocol}`,
+                          }}
                           state={{
                             office_id: context.office_id,
                             request_id: data.request_id,
                           }}
                         >
                           Abrir solicitação
-                        </Link>
+                        </CrossLink>
                       </p>
                     ) : (
                       <p className="customer-note">
@@ -563,6 +624,7 @@ function Workspace({
                       )}
                       disabled={busy}
                       returnLabel={`Voltar para cobrança ${data.protocol}`}
+                      onNavigateToCashTab={embedded ? onNavigateToCashTab : undefined}
                       onPaymentRecorded={msg => {
                         setFeedback(msg);
                         setRevision(n => n + 1);
@@ -666,7 +728,7 @@ function Workspace({
   }
 
   return (
-    <OperationLayout busy={busy} viewportLock>
+    <OperationLayout office={context.office_id} busy={busy} viewportLock>
       <div className="charges-main cash-main team-main is-viewport-screen">
         <OperationHeading
           context={context}

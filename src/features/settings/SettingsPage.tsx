@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import {
   Archive,
   ChevronRight,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
+import { CrossLink } from '../operation/CrossLink';
 import { OperationalFeedback } from '../operation/OperationalAccess';
 import { paths } from '../../app/routes';
 import { CategoriesSettings } from './CategoriesSettings';
@@ -92,6 +93,7 @@ export default function SettingsPage({
 
   return (
     <OperationLayout
+      office={context.office_id}
       client={client}
       busy={busy}
       viewportLock
@@ -140,9 +142,14 @@ export default function SettingsPage({
               {items.map(({ label, description, path, iconKey }) => {
                 const Icon = MODULE_ICONS[iconKey];
                 return (
-                  <Link
+                  <CrossLink
                     key={path}
                     to={path}
+                    portal={client ? 'client' : 'team'}
+                    origin={{
+                      office_id: context.office_id,
+                      label: 'Voltar às configurações',
+                    }}
                     state={{ office_id: context.office_id }}
                     className="settings-module-card"
                   >
@@ -160,7 +167,7 @@ export default function SettingsPage({
                       size={18}
                       aria-hidden="true"
                     />
-                  </Link>
+                  </CrossLink>
                 );
               })}
               <InfoTrigger section="app" className="settings-module-card">

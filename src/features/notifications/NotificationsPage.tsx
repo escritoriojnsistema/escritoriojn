@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type UIEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import type { AccessContext } from '../../../shared/access';
 import type { NotificationFilter, NotificationRead } from '../../../shared/notifications';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
 import { OperationalAccess } from '../operation/OperationalAccess';
 import { OperationHeading } from '../operation/OperationLayout';
 import { notificationsApi, NotificationsError, noticesChanged } from './api';
@@ -429,21 +430,30 @@ function Inbox({ office, client }: { office: string; client: boolean }) {
 
                           <div className="notifications-card-actions">
                             {n.kind === 'request_deleted' && client && (
-                              <Link
+                              <CrossLink
                                 className="notifications-action-pill"
                                 to={paths.clientRequests}
+                                portal="client"
+                                origin={{
+                                  office_id: office,
+                                  label: 'Voltar às notificações',
+                                }}
                                 state={{ office_id: office, start_new: true }}
                                 onClick={() => {
                                   if (!n.read_at) markOnOpen(office, n.id);
                                 }}
                               >
                                 Iniciar nova solicitação
-                              </Link>
+                              </CrossLink>
                             )}
                             {isApprovalNotice(n.kind) && !client && (
-                              <Link
+                              <CrossLink
                                 className="notifications-action-pill"
                                 to={paths.cash}
+                                origin={{
+                                  office_id: office,
+                                  label: 'Voltar às notificações',
+                                }}
                                 state={{
                                   office_id: office,
                                   tab: 'approvals',
@@ -454,12 +464,17 @@ function Inbox({ office, client }: { office: string; client: boolean }) {
                                 }}
                               >
                                 Analisar autorização
-                              </Link>
+                              </CrossLink>
                             )}
                             {n.can_open && n.kind !== 'request_deleted' && (
-                              <Link
+                              <CrossLink
                                 className="notifications-action-link"
                                 to={noticeDestination(n.kind, client)}
+                                portal={client ? 'client' : 'team'}
+                                origin={{
+                                  office_id: office,
+                                  label: 'Voltar às notificações',
+                                }}
                                 state={{
                                   office_id: office,
                                   request_id: n.request_id,
@@ -469,7 +484,7 @@ function Inbox({ office, client }: { office: string; client: boolean }) {
                                 }}
                               >
                                 Abrir {n.protocol}
-                              </Link>
+                              </CrossLink>
                             )}
                             {!n.read_at && (
                               <button

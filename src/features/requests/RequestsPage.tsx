@@ -39,7 +39,12 @@ import {
 import { paths } from '../../app/routes';
 import { useAuth } from '../auth/AuthProvider';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
+import { CrossLink } from '../operation/CrossLink';
 import { OperationalFeedback } from '../operation/OperationalAccess';
+import {
+  consumePendingReturnPatch,
+  useCrossNavigation,
+} from '../operation/navigationHistory';
 import { AccountCorrectionForm } from './AccountCorrectionForm';
 import { RequestForm } from './RequestForm';
 import { RequestDetail } from './RequestDetail';
@@ -132,9 +137,14 @@ function RequestsWorkspace({
   client: boolean;
   onOffice: (id: string) => void;
 }) {
-  const location = useLocation();
+  const { syncCurrentState, location } = useCrossNavigation(client ? 'client' : 'team');
   const sessionKey = useAuth().sessionKey;
   const office = context.office_id;
+  const activeRequestIdRef = useRef<string | undefined>(undefined);
+  const [returnRefreshTick, setReturnRefreshTick] = useState(0);
+  const [openManualPaymentOnReturn, setOpenManualPaymentOnReturn] = useState(
+    location.state?.open_manual_payment === true,
+  );
   const canCreate =
     client ||
     context.permissions.some(
@@ -153,12 +163,24 @@ function RequestsWorkspace({
   const [view, setView] = useState<
     'list' | 'create' | 'correction' | 'detail' | 'document'
   >('list');
-  const [input, setInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<'mine' | 'queue'>(() =>
-    !client && location.state?.request_scope === 'queue' ? 'queue' : 'mine',
+  const [input, setInput] = useState(() =>
+    typeof location.state?.query === 'string' ? location.state.query : '',
   );
-  const [status, setStatus] = useState<RequestFilterStatus>('');
+  const [query, setQuery] = useState(() =>
+    typeof location.state?.query === 'string' ? location.state.query : '',
+  );
+  const [scope, setScope] = useState<'mine' | 'queue'>(() =>
+    !client &&
+    (location.state?.request_scope === 'queue' ||
+      location.state?.scope === 'queue')
+      ? 'queue'
+      : 'mine',
+  );
+  const [status, setStatus] = useState<RequestFilterStatus>(() =>
+    typeof location.state?.status === 'string'
+      ? (location.state.status as RequestFilterStatus)
+      : '',
+  );
   const [revision, setRevision] = useState(0);
   const [sideActions, setSideActions] = useState<ReactNode>();
   const [dispatchOpen, setDispatchOpen] = useState(false);
@@ -327,6 +349,15 @@ function RequestsWorkspace({
     }, 300);
     return () => clearTimeout(timer);
   }, [input]);
+
+  useEffect(() => {
+    syncCurrentState({
+      office_id: office,
+      scope: !client ? scope : undefined,
+      status: status || undefined,
+      query: query || undefined,
+    });
+  }, [office, client, scope, status, query, syncCurrentState]);
 
   useEffect(() => {
     if (!client || view !== 'detail' || !detail || blocked) return;
@@ -508,17 +539,26 @@ function RequestsWorkspace({
 
   function back(allowBusy = false) {
     if (!transition('list', allowBusy)) return;
+    activeRequestIdRef.current = undefined;
+    setOpenManualPaymentOnReturn(false);
     setDetail(undefined);
+    syncCurrentState({ office_id: office, request_id: undefined, protocol: undefined, open_manual_payment: undefined });
     setRevision(n => n + 1);
   }
 
-  function open(id: string, title: string) {
+  function open(id: string, title: string, openManualPayment = false) {
     if (!transition('detail')) return;
+    activeRequestIdRef.current = id;
+    setOpenManualPaymentOnReturn(openManualPayment);
     setDetail(undefined);
     setName(title);
+    syncCurrentState({ office_id: office, request_id: id, open_manual_payment: openManualPayment ? true : undefined });
     void run(
       signal => requestsApi.detail(office, id, 1, signal),
-      setDetail,
+      result => {
+        setDetail(result);
+        syncCurrentState({ office_id: office, request_id: result.id, protocol: result.protocol });
+      },
       failure => {
         if (failure.status === 404) unavailableDetail();
         else fail(failure);
@@ -527,10 +567,34 @@ function RequestsWorkspace({
   }
 
   useEffect(() => {
+    const pendingPatch = consumePendingReturnPatch(location.pathname);
+    const mergedState: Record<string, unknown> = {
+      ...(location.state &&
+      typeof location.state === 'object' &&
+      !Array.isArray(location.state)
+        ? (location.state as Record<string, unknown>)
+        : {}),
+      ...(pendingPatch ?? {}),
+    };
+
+    if (
+      !client &&
+      (mergedState.scope === 'mine' || mergedState.scope === 'queue')
+    ) {
+      setScope(mergedState.scope);
+    }
+    if (typeof mergedState.status === 'string') {
+      setStatus(mergedState.status as RequestFilterStatus);
+    }
+    if (typeof mergedState.query === 'string') {
+      setInput(mergedState.query);
+      setQuery(mergedState.query);
+    }
+
     if (
       client &&
-      location.state?.office_id === office &&
-      location.state?.account_correction === true
+      mergedState.office_id === office &&
+      mergedState.account_correction === true
     ) {
       transition('correction');
       setDetail(undefined);
@@ -538,21 +602,43 @@ function RequestsWorkspace({
     }
     if (
       client &&
-      location.state?.start_new === true &&
-      (!location.state?.office_id || location.state?.office_id === office)
+      mergedState.start_new === true &&
+      (!mergedState.office_id || mergedState.office_id === office)
     ) {
       setDetail(undefined);
       idempotency.current = crypto.randomUUID();
       transition('create');
       return;
     }
-    const id = location.state?.request_id;
+    const id = mergedState.request_id;
+    const shouldOpenManual = mergedState.open_manual_payment === true;
     if (
-      location.state?.office_id === office &&
+      (!mergedState.office_id || mergedState.office_id === office) &&
       typeof id === 'string' &&
       id.length === 36
     ) {
-      open(id, 'Solicitação');
+      if (activeRequestIdRef.current === id) {
+        if (shouldOpenManual) setOpenManualPaymentOnReturn(true);
+        if (pendingPatch || mergedState.restored_from_return === true) {
+          setReturnRefreshTick(n => n + 1);
+          void requestsApi
+            .detail(office, id, 1)
+            .then(refreshed => {
+              if (alive.current && activeRequestIdRef.current === id) {
+                setDetail(refreshed);
+              }
+            })
+            .catch(() => {
+              // Stepper refreshes independently via returnRefreshTick.
+            });
+        }
+        return;
+      }
+      open(id, 'Solicitação', shouldOpenManual);
+    } else if (activeRequestIdRef.current && !id && view === 'detail') {
+      activeRequestIdRef.current = undefined;
+      setDetail(undefined);
+      setView('list');
     }
   }, [location.key, office]);
 
@@ -585,9 +671,15 @@ function RequestsWorkspace({
         openingAttempt.current = null;
         setOpeningUncertain(false);
         if (client) clearIntakeNonce33(sessionKey, office);
+        activeRequestIdRef.current = result.id;
         setDetail(result);
         setName(result.title);
         setView('detail');
+        syncCurrentState({
+          office_id: office,
+          request_id: result.id,
+          protocol: result.protocol,
+        });
         setFeedback(
           client
             ? 'Solicitação enviada para triagem.'
@@ -814,9 +906,15 @@ function RequestsWorkspace({
                 office={office}
                 onFailure={fail}
                 onCreated={result => {
+                  activeRequestIdRef.current = result.id;
                   setDetail(result);
                   setName(result.title);
                   setView('detail');
+                  syncCurrentState({
+                    office_id: office,
+                    request_id: result.id,
+                    protocol: result.protocol,
+                  });
                   setFeedback(
                     'Solicitação de correção enviada. Acompanhe pelo protocolo.',
                   );
@@ -842,6 +940,13 @@ function RequestsWorkspace({
                   data={detail}
                   permissions={context.permissions}
                   busy={busy || nestedPending || openingUncertain}
+                  defaultOpenManualPayment={openManualPaymentOnReturn}
+                  originFilters={{
+                    ...(!client ? { scope } : {}),
+                    ...(status ? { status } : {}),
+                    ...(query ? { query } : {}),
+                  }}
+                  returnRefreshSignal={returnRefreshTick}
                   onHistory={p =>
                     void run(
                       signal => requestsApi.detail(office, detail.id, p, signal),
@@ -914,15 +1019,21 @@ function RequestsWorkspace({
                     )}
 
                     {client && (
-                      <Link
+                      <CrossLink
                         className="requests-quick-card is-arrow"
                         to={paths.clientDocuments}
+                        portal="client"
+                        origin={{
+                          office_id: office,
+                          label: 'Voltar às solicitações',
+                        }}
+                        state={{ office_id: office }}
                       >
                         <span className="requests-quick-lead">
                           <span>Consultar pastas, modelos e preços</span>
                         </span>
                         <ArrowRight size={17} aria-hidden="true" />
-                      </Link>
+                      </CrossLink>
                     )}
                   </section>
                 )}

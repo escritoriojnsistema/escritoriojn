@@ -43,6 +43,8 @@ export type ManualPaymentReturnTarget = {
   label: string;
   office_id: string;
   request_id?: string;
+  protocol?: string;
+  open_manual_payment?: boolean;
   charge?: ManualPaymentChargeContext;
 };
 
@@ -64,6 +66,7 @@ export type CashNavigationState = {
   open_manual_payment?: boolean;
   preselected_charge?: ManualPaymentChargeContext;
   return_to?: ManualPaymentReturnTarget;
+  return_stack?: import('./navigationReturn.js').NavigationReturnEntry[];
 };
 
 export type ManualPaymentAuthority = {

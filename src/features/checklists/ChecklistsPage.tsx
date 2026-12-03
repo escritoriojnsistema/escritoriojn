@@ -8,6 +8,11 @@ import { paths } from '../../app/routes';
 import { useAuth } from '../auth/AuthProvider';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
 import { OperationalFeedback } from '../operation/OperationalAccess';
+import { CrossLink } from '../operation/CrossLink';
+import {
+  consumePendingReturnPatch,
+  useCrossNavigation,
+} from '../operation/navigationHistory';
 import { RequestPicker } from '../requests/RequestPicker';
 import { requestsApi, type RequestsError } from '../requests/api';
 import type { AttachmentsError } from '../attachments/api';
@@ -84,8 +89,28 @@ function Workspace({
   initialRequest: string;
   onOffice: (id: string) => void;
 }) {
+  const { syncCurrentState, location } = useCrossNavigation('team');
   const office = context.office_id;
   const [request, setRequest] = useState(initialRequest);
+  useEffect(() => {
+    const pendingPatch = consumePendingReturnPatch(location.pathname);
+    const merged: Record<string, unknown> = {
+      ...(location.state && typeof location.state === 'object'
+        ? (location.state as Record<string, unknown>)
+        : {}),
+      ...(pendingPatch ?? {}),
+    };
+    if (
+      (!merged.office_id || merged.office_id === office) &&
+      typeof merged.request_id === 'string' &&
+      merged.request_id.length === 36
+    ) {
+      setRequest(merged.request_id);
+    }
+  }, [location.key, location.pathname, office]);
+  useEffect(() => {
+    syncCurrentState({ office_id: office, request_id: request || undefined });
+  }, [office, request, syncCurrentState]);
   const [item, setItem] = useState<string | null>(null);
   const [data, setData] = useState<ChecklistView>();
   const [revision, setRevision] = useState(0);
@@ -502,7 +527,13 @@ function Workspace({
                         <p className="customer-note">
                           Atendimento ainda sem itens. Faça a classificação no
                           fluxo de solicitações.{' '}
-                          <Link to={paths.requests}>Ir para solicitações</Link>
+                          <CrossLink
+                            to={paths.requests}
+                            origin={{ office_id: office, request_id: request, label: 'Voltar ao checklist' }}
+                            state={{ office_id: office, request_id: request }}
+                          >
+                            Ir para solicitações
+                          </CrossLink>
                         </p>
                       )}
 
@@ -510,12 +541,13 @@ function Workspace({
                         <p className="customer-note">
                           Você está acompanhando. Somente o responsável atual
                           pode decidir o checklist.{' '}
-                          <Link
+                          <CrossLink
                             to={paths.requests}
+                            origin={{ office_id: office, request_id: request, label: 'Voltar ao checklist' }}
                             state={{ office_id: office, request_id: request }}
                           >
                             Ver atendimento e opções
-                          </Link>
+                          </CrossLink>
                         </p>
                       )}
                       {data.closed && (

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import type { DocumentCashQueue as Queue } from '../../../shared/documentWorkflow';
 import { workflowApi } from './api';
 import { CommercialError } from '../documentCommercial/api';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
 import {
   collectAllDocumentPages,
   DOCUMENTS_AUTO_LOAD_CAP,
@@ -150,13 +150,14 @@ export function DocumentCashQueue({
                     </div>
                     <div>
                       {v.claimed ? (
-                        <Link
+                        <CrossLink
                           className="team-text-button"
                           to={paths.charges}
+                          origin={{ office_id: office, label: 'Voltar à fila do caixa' }}
                           state={{ office_id: office, request_id: v.request_id }}
                         >
                           Consultar cobrança
-                        </Link>
+                        </CrossLink>
                       ) : (
                         <button
                           className="team-text-button"

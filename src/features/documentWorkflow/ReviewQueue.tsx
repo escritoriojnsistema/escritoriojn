@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { Eye } from 'lucide-react';
 import {
   reviewStatuses,
@@ -14,6 +13,7 @@ import {
   shouldLoadMoreDocumentPages,
 } from '../documents/documentsListModel';
 import { workflowApi } from './api';
+import { CrossLink } from '../operation/CrossLink';
 
 type AccumulatedReviews = {
   items: ReviewQueueItem[];
@@ -292,15 +292,16 @@ export function ReviewQueue({ office }: { office: string }) {
                         <p>Observação interna: {item.review.last_reason}</p>
                       )}
                     </div>
-                    <Link
+                    <CrossLink
                       className="documents-circle-btn"
                       to="/documentos?aba=issued"
+                      origin={{ office_id: office, label: 'Voltar à fila de revisões' }}
                       state={{ office_id: office, document_id: item.document_id }}
                       aria-label={`Abrir documento ${item.title}`}
                       title="Abrir documento"
                     >
                       <Eye size={18} aria-hidden="true" />
-                    </Link>
+                    </CrossLink>
                   </li>
                 ))}
               </ul>

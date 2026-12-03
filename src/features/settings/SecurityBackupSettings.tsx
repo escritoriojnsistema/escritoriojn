@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { CrossLink } from '../operation/CrossLink';
+import {
+  consumePendingReturnPatch,
+  useCrossNavigation,
+} from '../operation/navigationHistory';
 import {
   AlertTriangle,
   Archive,
@@ -83,7 +87,34 @@ export function SecurityBackupSettings({
   office: string;
   onPendingChange: (v: boolean) => void;
 }) {
-  const [tab, setTab] = useState<TabKey>('overview');
+  const { syncCurrentState, location } = useCrossNavigation('team');
+  const [tab, setTab] = useState<TabKey>(() => {
+    const raw = (location.state as { tab?: unknown } | null)?.tab;
+    return raw === 'backup' || raw === 'cleanup' || raw === 'policy'
+      ? raw
+      : 'overview';
+  });
+  useEffect(() => {
+    const pendingPatch = consumePendingReturnPatch(location.pathname);
+    const merged: Record<string, unknown> = {
+      ...(location.state && typeof location.state === 'object'
+        ? (location.state as Record<string, unknown>)
+        : {}),
+      ...(pendingPatch ?? {}),
+    };
+    const raw = merged.tab;
+    if (
+      raw === 'overview' ||
+      raw === 'backup' ||
+      raw === 'cleanup' ||
+      raw === 'policy'
+    ) {
+      setTab(raw);
+    }
+  }, [location.key, location.pathname]);
+  useEffect(() => {
+    syncCurrentState({ office_id: office, tab });
+  }, [office, tab, syncCurrentState]);
   const [state, setState] = useState<SecurityBackupState>();
   const [policyForm, setPolicyForm] = useState<SecurityBackupPolicy>({
     ...defaultSecurityBackupPolicy,
@@ -583,7 +614,12 @@ export function SecurityBackupSettings({
     Boolean(state?.policy.require_verified_backup_before_cleanup ?? true) ||
     selectedEstimates.some(c => c.requires_backup);
 
-  const archivesLinkState = { office_id: office, tab: 'security-backup' };
+  const archivesOrigin = {
+    office_id: office,
+    tab,
+    label: 'Voltar à segurança e backup',
+  };
+  const archivesTargetState = { office_id: office, tab: 'security-backup' };
 
   return (
     <section aria-label="Segurança e Backup" className="sb-root">
@@ -797,13 +833,14 @@ export function SecurityBackupSettings({
                     <div className="settings-list-footer">
                       <span>{state.alerts.length} evento(s) ativo(s)</span>
                       {(state.archived_events_count ?? 0) > 0 && (
-                        <Link
+                        <CrossLink
                           to={paths.settingsArchives}
-                          state={archivesLinkState}
+                          origin={archivesOrigin}
+                          state={archivesTargetState}
                           className="sb-archive-link"
                         >
                           Ver {state.archived_events_count} em Arquivados
-                        </Link>
+                        </CrossLink>
                       )}
                     </div>
                   </>
@@ -812,13 +849,14 @@ export function SecurityBackupSettings({
                     <p className="sb-empty">Nenhum evento de segurança ativo.</p>
                     {(state?.archived_events_count ?? 0) > 0 && (
                       <div className="settings-list-footer">
-                        <Link
+                        <CrossLink
                           to={paths.settingsArchives}
-                          state={archivesLinkState}
+                          origin={archivesOrigin}
+                          state={archivesTargetState}
                           className="sb-archive-link"
                         >
                           Ver {state?.archived_events_count} evento(s) em Arquivados
-                        </Link>
+                        </CrossLink>
                       </div>
                     )}
                   </>
@@ -1001,13 +1039,14 @@ export function SecurityBackupSettings({
                       {state.backups.length} de {state.backups_total} cópia(s) ativa(s)
                     </span>
                     {(state.archived_backups_count ?? 0) > 0 && (
-                      <Link
+                      <CrossLink
                         to={paths.settingsArchives}
-                        state={archivesLinkState}
+                        origin={archivesOrigin}
+                        state={archivesTargetState}
                         className="sb-archive-link"
                       >
                         Ver {state.archived_backups_count} em Arquivados
-                      </Link>
+                      </CrossLink>
                     )}
                   </div>
                 </>
@@ -1018,13 +1057,14 @@ export function SecurityBackupSettings({
                   </p>
                   {(state?.archived_backups_count ?? 0) > 0 && (
                     <div className="settings-list-footer">
-                      <Link
+                      <CrossLink
                         to={paths.settingsArchives}
-                        state={archivesLinkState}
+                        origin={archivesOrigin}
+                        state={archivesTargetState}
                         className="sb-archive-link"
                       >
                         Ver {state?.archived_backups_count} backup(s) em Arquivados
-                      </Link>
+                      </CrossLink>
                     </div>
                   )}
                 </>
@@ -1172,13 +1212,14 @@ export function SecurityBackupSettings({
                       {state.cleanups.length} de {state.cleanups_total} limpeza(s) ativa(s)
                     </span>
                     {(state.archived_cleanups_count ?? 0) > 0 && (
-                      <Link
+                      <CrossLink
                         to={paths.settingsArchives}
-                        state={archivesLinkState}
+                        origin={archivesOrigin}
+                        state={archivesTargetState}
                         className="sb-archive-link"
                       >
                         Ver {state.archived_cleanups_count} em Arquivados
-                      </Link>
+                      </CrossLink>
                     )}
                   </div>
                 </>
@@ -1187,13 +1228,14 @@ export function SecurityBackupSettings({
                   <p className="sb-empty">Nenhuma limpeza ativa registrada neste escritório.</p>
                   {(state?.archived_cleanups_count ?? 0) > 0 && (
                     <div className="settings-list-footer">
-                      <Link
+                      <CrossLink
                         to={paths.settingsArchives}
-                        state={archivesLinkState}
+                        origin={archivesOrigin}
+                        state={archivesTargetState}
                         className="sb-archive-link"
                       >
                         Ver {state?.archived_cleanups_count} limpeza(s) em Arquivados
-                      </Link>
+                      </CrossLink>
                     </div>
                   )}
                 </>

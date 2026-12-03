@@ -2,6 +2,7 @@ import {Children,Fragment,cloneElement,isValidElement,type ReactElement,type Rea
 import {ArrowLeft} from 'lucide-react';
 import {Link} from 'react-router-dom';
 import type {AccessContext} from '../../../shared/access';
+import type {ResolvedNavigationReturn} from '../../../shared/navigationReturn';
 import {normalizePathname,paths} from '../../app/routes';
 
 /** Explicit internal parents also work after a direct URL or external entry. */
@@ -32,8 +33,15 @@ export function splitOperationReturn(actions:ReactNode):{back?:ReactElement<Retu
  });}
  const rest=visit(actions);return {back,actions:rest};
 }
-export function OperationBack({pathname,contexts,client,busy,contextual}:{pathname:string;contexts:AccessContext[];client:boolean;busy:boolean;contextual?:ReactElement<ReturnProps>}){
+export function OperationBack({pathname,contexts,client,busy,contextual,returnTarget,onReturnClick}:{pathname:string;contexts:AccessContext[];client:boolean;busy:boolean;contextual?:ReactElement<ReturnProps>;returnTarget?:ResolvedNavigationReturn|null;onReturnClick?:(target:ResolvedNavigationReturn)=>void}){
  const parent=operationParent(pathname,contexts,client);
- if(!parent&&!contextual)return null;
- return <div className="operation-back">{contextual?cloneElement(contextual,{className:`operation-back-control ${contextual.props.className??''}`,disabled:contextual.type===Link||contextual.type==='a'?undefined:busy||contextual.props.disabled,'aria-disabled':busy||contextual.props.disabled||undefined,onClick:event=>{if(busy||contextual.props.disabled){event.preventDefault();return;}contextual.props.onClick?.(event);}},<><ArrowLeft size={18} aria-hidden="true"/>{contextual.props.children}</>):parent&&<Link className="operation-back-control" to={parent.path} aria-disabled={busy||undefined} onClick={e=>{if(busy)e.preventDefault();}}><ArrowLeft size={18} aria-hidden="true"/><span>{parent.label}</span></Link>}</div>;
+ if(!parent&&!contextual&&!returnTarget)return null;
+ if(contextual){
+  return <div className="operation-back">{cloneElement(contextual,{className:`operation-back-control ${contextual.props.className??''}`,disabled:contextual.type===Link||contextual.type==='a'?undefined:busy||contextual.props.disabled,'aria-disabled':busy||contextual.props.disabled||undefined,onClick:event=>{if(busy||contextual.props.disabled){event.preventDefault();return;}contextual.props.onClick?.(event);}},<><ArrowLeft size={18} aria-hidden="true"/>{contextual.props.children}</>)}</div>;
+ }
+ if(returnTarget){
+  const destination=`${returnTarget.target.pathname}${returnTarget.target.search??''}`;
+  return <div className="operation-back" data-return-origin="true"><Link className="operation-back-control is-return-origin" data-return-origin="true" to={destination} state={returnTarget.location_state} aria-disabled={busy||undefined} onClick={e=>{if(busy){e.preventDefault();return;}if(onReturnClick&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onReturnClick(returnTarget);}}}><ArrowLeft size={18} aria-hidden="true"/><span>{returnTarget.target.label}</span></Link></div>;
+ }
+ return <div className="operation-back">{parent&&<Link className="operation-back-control" to={parent.path} aria-disabled={busy||undefined} onClick={e=>{if(busy)e.preventDefault();}}><ArrowLeft size={18} aria-hidden="true"/><span>{parent.label}</span></Link>}</div>;
 }

@@ -1,4 +1,6 @@
 import type { CreateRequestInput, RequestDetail, RequestPage, RequestOptions, RequestOptionKind, RequestMutation, RequestMutationResult, RequestFilterStatus } from '../../../shared/requests';
+import type { RequestWorkflowState, RequestWorkflowTransitionInput } from '../../../shared/requestWorkflow';
+import type { NavigationReturnEntry, ResolvedNavigationReturn } from '../../../shared/navigationReturn';
 import { supabase } from '../auth/browser';
 import { authenticatedFetch } from '../auth/authenticatedFetch';
 import { sessionScope } from '../auth/sessionScope';
@@ -6,6 +8,18 @@ import { sessionScope } from '../auth/sessionScope';
 export class RequestsError extends Error {
   constructor(public status: number, public code?: string) {
     super(status === 401 ? 'Sua sessão expirou ou foi encerrada. Entre novamente para continuar.'
+      : code === 'WORKFLOW_PREINTAKE_LOCKED' ? 'Este atendimento ainda está em pré-atendimento. Encaminhe para um responsável autorizado antes de iniciar a execução.'
+      : code === 'WORKFLOW_FORBIDDEN' || code === 'WORKFLOW_NO_EXECUTION_AUTHORITY' ? 'Seu perfil, nível ou acesso à categoria não permite executar esta etapa do fluxo.'
+      : code === 'WORKFLOW_NO_REVIEW_AUTHORITY' ? 'Seu perfil ou permissão não permite revisar este atendimento.'
+      : code === 'WORKFLOW_NO_PAYMENT_GATE_AUTHORITY' ? 'Seu perfil não possui permissão de Caixa/Cobranças para confirmar o pagamento.'
+      : code === 'WORKFLOW_PAYMENT_PENDING' ? 'Ainda existe saldo em aberto no Caixa/Cobranças. Quite a cobrança antes de avançar para a entrega.'
+      : code === 'WORKFLOW_INVALID_TRANSITION' || code === 'WORKFLOW_INVALID_STAGE' ? 'Esta ação não corresponde à etapa atual da sequência. Atualize o atendimento e confira a etapa vigente.'
+      : code === 'WORKFLOW_VALIDATION' ? 'Confira os dados informados para esta etapa do atendimento.'
+      : code === 'WORKFLOW_DELIVERY_CHANNEL_FORBIDDEN' ? 'O canal de entrega escolhido não é permitido para a origem desta solicitação.'
+      : code === 'WORKFLOW_RECIPIENT_CONFIRM_REQUIRED' ? 'Confirme a conferência de entrega/destinatário antes de concluir.'
+      : code === 'WORKFLOW_RETURN_REASON_REQUIRED' ? 'Informe um motivo de pelo menos 5 caracteres ao devolver para execução.'
+      : code === 'WORKFLOW_IDEMPOTENCY_CONFLICT' ? 'Esta etapa já foi enviada com outros dados. Atualize o atendimento.'
+      : code === 'WORKFLOW_VERSION_CONFLICT' ? 'O atendimento mudou enquanto você operava. Os dados foram recarregados.'
       : status === 403 ? 'Seu acesso não permite esta operação. Verifique com o proprietário.'
       : status === 404 ? 'Esta solicitação não está disponível. Volte à lista e confira seu acesso.'
       : code === 'REQUEST_IDEMPOTENCY_CONFLICT' ? 'Esta abertura já foi registrada com outros dados. Confira a lista antes de iniciar outra.'
@@ -62,6 +76,9 @@ export const requestsApi = {
  detail:(office_id:string,id:string,page=1,signal?:AbortSignal)=>request<RequestDetail>(`/${id}/detail`,'POST',{office_id,page},signal),
  create:(office_id:string,input:CreateRequestInput,idempotency_key:string,signal?:AbortSignal)=>'preintake' in input ? request<RequestDetail>('/preintake','POST',{office_id,value:((({preintake,...value})=>value)(input)),idempotency_key},signal,'/api/request-levels') : request<RequestDetail>('','POST',{office_id,request:input,idempotency_key},signal),
  mutate:(office_id:string,id:string,expected_version:number,mutation:RequestMutation,signal?:AbortSignal)=>request<RequestMutationResult>(`/${id}/actions`,'POST',{office_id,expected_version,mutation},signal),
+ workflowState:(office_id:string,id:string,signal?:AbortSignal)=>request<RequestWorkflowState>(`/${id}/workflow/state`,'POST',{office_id},signal),
+ workflowTransition:(office_id:string,id:string,transition:RequestWorkflowTransitionInput,idempotency_key:string,signal?:AbortSignal)=>request<RequestWorkflowState>(`/${id}/workflow/transition`,'POST',{office_id,idempotency_key,transition},signal),
+ validateNavigationReturn:(portal:'team'|'client',return_stack:NavigationReturnEntry[],current_pathname?:string,signal?:AbortSignal)=>request<{resolved:ResolvedNavigationReturn|null;return_stack:NavigationReturnEntry[]}>('/navigation-return','POST',{portal,return_stack,current_pathname},signal),
 };
 export const requestsError=(cause:unknown)=>cause instanceof RequestsError?cause:new RequestsError(503);
 

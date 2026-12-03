@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { CrossLink } from '../operation/CrossLink';
 import {
   checklistScopeDescriptions,
   checklistScopeNames,
@@ -83,12 +83,13 @@ export function ServiceChecklists({
         <p className="customer-note">
           O vínculo vale para os próximos atendimentos deste serviço.
           Atendimentos já abertos preservam a versão capturada.{' '}
-          <Link
+          <CrossLink
             to={paths.checklists}
+            origin={{ office_id: office, label: 'Voltar aos serviços' }}
             state={{ office_id: office, service_id: serviceId }}
           >
             Criar ou atualizar em Checklist
-          </Link>
+          </CrossLink>
         </p>
       </details>
     </section>

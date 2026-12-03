@@ -30,6 +30,7 @@ import {
 import { noticesChanged } from '../notifications/api';
 import { OperationalFeedback } from '../operation/OperationalAccess';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
+import { CrossLink } from '../operation/CrossLink';
 import { servicesApi } from '../services/api';
 import { financeApi, financeError, type FinanceError } from './api';
 import '../team/team.css';
@@ -575,8 +576,20 @@ function QuickWorkspace({
             >
               {pricing ? 'Ocultar condições de preço' : 'Condições de preço'}
             </button>
-            <Link to={paths.requests}>Atendimentos completos</Link>
-            <Link to={paths.cash}>Consultar meu caixa</Link>
+            <CrossLink
+              to={paths.requests}
+              origin={{ office_id: office, label: 'Voltar ao atendimento rápido' }}
+              state={{ office_id: office }}
+            >
+              Atendimentos completos
+            </CrossLink>
+            <CrossLink
+              to={paths.cash}
+              origin={{ office_id: office, label: 'Voltar ao atendimento rápido' }}
+              state={{ office_id: office }}
+            >
+              Consultar meu caixa
+            </CrossLink>
           </>
         ) : undefined
       }
@@ -635,9 +648,14 @@ function QuickWorkspace({
                 >
                   Novo atendimento
                 </button>
-                <Link className="cash-btn-outline" to={paths.cash}>
+                <CrossLink
+                  className="cash-btn-outline"
+                  to={paths.cash}
+                  origin={{ office_id: office, label: 'Voltar ao atendimento rápido' }}
+                  state={{ office_id: office }}
+                >
                   Consultar caixa
-                </Link>
+                </CrossLink>
               </div>
             </section>
           ) : (

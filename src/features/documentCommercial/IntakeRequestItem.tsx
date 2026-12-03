@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
-import {Link,useNavigate} from 'react-router-dom';
 import {paths} from '../../app/routes';
+import {CrossLink} from '../operation/CrossLink';
+import {useCrossNavigation} from '../operation/navigationHistory';
 import {CommercialError} from './api';
 import {smartDocumentsApi,type SmartRequestContext} from '../smartDocuments/api';
 import {RequestsError} from '../requests/api';
@@ -10,7 +11,7 @@ const documentsPath=`${paths.documents}?aba=issued`;
 export function IntakeRequestItem({office,requestId,itemId,canCreate,disabled,onFailure}:{
  office:string;requestId:string;itemId:string;canCreate:boolean;disabled:boolean;onFailure:(e:RequestsError)=>void
 }){
- const navigate=useNavigate();
+ const {navigateForward}=useCrossNavigation('team');
  const [context,setContext]=useState<SmartRequestContext|null>(null);
  const [error,setError]=useState('');
  const [busy,setBusy]=useState(false);
@@ -28,6 +29,8 @@ export function IntakeRequestItem({office,requestId,itemId,canCreate,disabled,on
   return()=>{controller.abort();attempt.current?.controller.abort();};
  },[office,requestId,itemId,onFailure]);
 
+ const origin={office_id:office,request_id:requestId};
+
  function destination(documentId:string,needsReview:boolean){
   return {office_id:office,document_id:documentId,document_entry:needsReview?'review':'text'};
  }
@@ -41,7 +44,7 @@ export function IntakeRequestItem({office,requestId,itemId,canCreate,disabled,on
   setError('');
   try{
    const result=await smartDocumentsApi.conferenceStart(office,requestId,itemId,[],key,controller.signal);
-   if(!controller.signal.aborted)navigate(documentsPath,{state:destination(result.document.id,result.context.needs_review)});
+   if(!controller.signal.aborted)navigateForward(documentsPath,origin,destination(result.document.id,result.context.needs_review));
   }catch(error){
    if(controller.signal.aborted)return;
    if(error instanceof CommercialError&&error.status===401)onFailure(new RequestsError(401));
@@ -67,10 +70,10 @@ export function IntakeRequestItem({office,requestId,itemId,canCreate,disabled,on
    <h2>{context?.intake?.model_name??'Documento da solicitação'}</h2>
    {error&&<p role="alert" className="form-feedback error">{error}</p>}
    {context?.document_id?(
-    <Link className="primary-button" to={documentsPath} state={destination(context.document_id,context.needs_review)}
+    <CrossLink className="primary-button" to={documentsPath} origin={origin} state={destination(context.document_id,context.needs_review)}
       aria-disabled={disabled||undefined} onClick={event=>{if(disabled)event.preventDefault();}}>
      {context.needs_review?'Revisar documento':'Abrir documento'}
-    </Link>
+    </CrossLink>
    ):context?.can_start===true&&canCreate&&(
     <button className="primary-button" disabled={disabled||busy} onClick={()=>void start()}>
      {busy?'Abrindo documento…':'Criar documento'}

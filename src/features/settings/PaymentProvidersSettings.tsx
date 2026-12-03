@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { CrossLink } from '../operation/CrossLink';
 import {
   Building2,
   Banknote,
@@ -390,14 +390,36 @@ export function PaymentProvidersSettings({
                 <p className="customer-note">{method==='boleto'?'Use uma conta bancária da unidade para registrar boletos pagos.'
                   :method==='pix'?'Confira o crédito na conta de destino.':'Confira a venda na maquininha, o valor e a taxa do cartão.'}</p>
                 <div className="account-actions">
-                  {officeContext?.permissions.includes('cash.read') && <Link className="primary-button" to={paths.cash}
-                    state={{office_id:office,tab:'own',payment_method:method} satisfies CashNavigationState}>Abrir caixa para {manualReceiptMethods[method]}</Link>}
-                  {canManageCash && <Link className="secondary-button" to={paths.cash}
-                    state={{office_id:office,tab:'configuration',payment_method:method,configuration_editor:'payment_method'} satisfies CashNavigationState}>
-                    Configurar {manualReceiptMethods[method]}</Link>}
-                  {canManageCash&&method==='boleto'&&<Link className="team-text-button" to={paths.cash}
-                    state={{office_id:office,tab:'configuration',payment_method:method,configuration_editor:'account'} satisfies CashNavigationState}>
-                    Cadastrar conta bancária</Link>}
+                  {officeContext?.permissions.includes('cash.read') && (
+                    <CrossLink
+                      className="primary-button"
+                      to={paths.cash}
+                      origin={{ office_id: office, label: 'Voltar às configurações' }}
+                      state={{office_id:office,tab:'own',payment_method:method} satisfies CashNavigationState}
+                    >
+                      Abrir caixa para {manualReceiptMethods[method]}
+                    </CrossLink>
+                  )}
+                  {canManageCash && (
+                    <CrossLink
+                      className="secondary-button"
+                      to={paths.cash}
+                      origin={{ office_id: office, label: 'Voltar às configurações' }}
+                      state={{office_id:office,tab:'configuration',payment_method:method,configuration_editor:'payment_method'} satisfies CashNavigationState}
+                    >
+                      Configurar {manualReceiptMethods[method]}
+                    </CrossLink>
+                  )}
+                  {canManageCash && method === 'boleto' && (
+                    <CrossLink
+                      className="team-text-button"
+                      to={paths.cash}
+                      origin={{ office_id: office, label: 'Voltar às configurações' }}
+                      state={{office_id:office,tab:'configuration',payment_method:method,configuration_editor:'account'} satisfies CashNavigationState}
+                    >
+                      Cadastrar conta bancária
+                    </CrossLink>
+                  )}
                 </div>
               </li>
             ))}
@@ -598,10 +620,15 @@ export function PaymentProvidersSettings({
                     <span>Atualizar contas financeiras</span>
                   </button>
                   {canManageCash && (
-                    <Link className="team-text-button" to={paths.cash} state={cashConfigLinkState}>
+                    <CrossLink
+                      className="team-text-button"
+                      to={paths.cash}
+                      origin={{ office_id: office, label: 'Voltar às configurações' }}
+                      state={cashConfigLinkState}
+                    >
                       <Plus size={15} aria-hidden="true" />
                       <span>Criar ou gerenciar contas no Caixa</span>
-                    </Link>
+                    </CrossLink>
                   )}
                 </div>
               </div>

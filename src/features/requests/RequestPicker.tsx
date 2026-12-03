@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
 import { teamRoleNames } from '../../../shared/team';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
 import { useAuth } from '../auth/AuthProvider';
 import type {
   RequestOption,
@@ -292,13 +292,14 @@ export function RequestPicker({
                           </div>
                           <div className="request-option-access">
                             {unavailable && canManage && (
-                              <Link
+                              <CrossLink
                                 className="team-text-button"
                                 to={paths.teamManagement}
+                                origin={{ office_id: office }}
                                 state={{ office_id: office }}
                               >
                                 Gerenciar acesso
-                              </Link>
+                              </CrossLink>
                             )}
                             <button
                               type="button"

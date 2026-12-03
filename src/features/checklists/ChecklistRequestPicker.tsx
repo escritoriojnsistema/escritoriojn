@@ -6,7 +6,7 @@ import {
   type FormEvent,
   type UIEvent,
 } from 'react';
-import { Link } from 'react-router-dom';
+import { CrossLink } from '../operation/CrossLink';
 import { Search } from 'lucide-react';
 import {
   requestStatusLabels,
@@ -334,7 +334,10 @@ export function ChecklistRequestPicker({
           {!data.items.length ? (
             <p className="customer-note checklist-picker-empty">
               Nenhuma solicitação disponível. Abra um atendimento ou ajuste a
-              busca. <Link to={paths.requests}>Ir para solicitações</Link>
+              busca.{' '}
+              <CrossLink to={paths.requests} state={{ office_id: office }}>
+                Ir para solicitações
+              </CrossLink>
             </p>
           ) : (
             <ul

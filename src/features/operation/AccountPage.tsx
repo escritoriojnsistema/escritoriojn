@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import type { AccessContext } from '../../../shared/access';
+import { CrossLink } from './CrossLink';
 import {
   validAccountInput,
   type AccountData,
@@ -420,9 +421,11 @@ function AccountWorkspace({
             {!blocked && (
               <div className="account-actions">
                 {client ? (
-                  <Link
+                  <CrossLink
                     className="primary-button"
                     to={paths.clientRequests}
+                    portal="client"
+                    origin={{ office_id: office, label: 'Voltar à conta' }}
                     state={{
                       office_id: office,
                       ...(data?.correction_request_id
@@ -434,7 +437,7 @@ function AccountWorkspace({
                     {data?.correction_request_id
                       ? 'Acompanhar correção'
                       : 'Solicitar correção'}
-                  </Link>
+                  </CrossLink>
                 ) : (
                   changed && (
                     <>

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
 import { Archive, Download, RefreshCw } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import {
   requestArchiveDays,
   type RequestArchiveDays,
@@ -10,6 +9,7 @@ import {
 } from '../../../shared/requestArchives';
 import { useAuth } from '../auth/AuthProvider';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
 import {
   requestArchivesApi,
   requestArchivesError,
@@ -644,13 +644,14 @@ function ArchiveWorkspace({
                     </div>
                   </div>
                   <div className="team-actions">
-                    <Link
+                    <CrossLink
                       className="team-text-button"
                       to={paths.requests}
+                      origin={{ office_id: office, label: 'Voltar aos arquivados' }}
                       state={{ office_id: office, request_id: item.id }}
                     >
                       Ver solicitação
-                    </Link>
+                    </CrossLink>
                     {!item.archived && (
                       <button
                         type="button"

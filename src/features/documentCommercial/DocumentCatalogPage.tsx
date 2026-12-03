@@ -16,6 +16,7 @@ import {
 } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, Search } from 'lucide-react';
+import { CrossLink } from '../operation/CrossLink';
 import type { AccessContext } from '../../../shared/access';
 import type {
   DocumentPublicOffer,
@@ -654,13 +655,15 @@ function Catalog({
                 : ' Acompanhe as próximas etapas no atendimento.'}
             </p>
             <div className="catalog-result-actions">
-              <Link
+              <CrossLink
                 className="primary-button"
                 to={client ? paths.clientRequests : paths.requests}
+                portal={client ? 'client' : 'team'}
+                origin={{ office_id: office, label: 'Voltar aos documentos' }}
                 state={{ office_id: office, request_id: result.request_id }}
               >
                 Acompanhar solicitação
-              </Link>
+              </CrossLink>
               <button
                 className="team-text-button"
                 onClick={() => {
@@ -758,9 +761,14 @@ function Catalog({
                 <p className="customer-note">
                   Este serviço precisa de informações ou participantes
                   adicionais.{' '}
-                  <Link to={client ? paths.clientRequests : paths.requests}>
+                  <CrossLink
+                    to={client ? paths.clientRequests : paths.requests}
+                    portal={client ? 'client' : 'team'}
+                    origin={{ office_id: office, label: 'Voltar aos documentos' }}
+                    state={{ office_id: office }}
+                  >
                     Abrir solicitação de atendimento
-                  </Link>
+                  </CrossLink>
                 </p>
               ) : (
                 <>

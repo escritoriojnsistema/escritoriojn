@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type UIEvent,
 } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, Eye, History, Plus, RefreshCw, RotateCcw, Search, Users } from 'lucide-react';
 import type { AccessContext } from '../../../shared/access';
 import {
@@ -20,6 +20,10 @@ import { paths } from '../../app/routes';
 import { useAuth } from '../auth/AuthProvider';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
 import { OperationalFeedback } from '../operation/OperationalAccess';
+import {
+  consumePendingReturnPatch,
+  useCrossNavigation,
+} from '../operation/navigationHistory';
 import { documentsApi, documentsError, DocumentsError } from './api';
 import { DocumentEditor } from './DocumentEditor';
 import { OptionPicker, ParticipantsForm } from './DocumentOptions';
@@ -103,7 +107,7 @@ function Workspace({
   onOffice: (id: string) => void;
   onLayout?: (v: DocumentsLayout) => void;
 }) {
-  const location = useLocation();
+  const { syncCurrentState, location } = useCrossNavigation('team');
   const office = context.office_id;
   const [view, setView] = useState<'list' | 'create' | 'editor'>('list');
   const [list, setList] = useState<AccumulatedDocuments>();
@@ -397,20 +401,36 @@ function Workspace({
     setEntry(nextEntry);
     setDetail(undefined);
     setView('editor');
+    if (!embedded) {
+      syncCurrentState({
+        office_id: office,
+        document_id: id,
+        document_entry: nextEntry,
+      });
+    }
     void run(s => fetchFullDocumentDetail(id, revision, s));
   }
 
   useEffect(() => {
-    const id = location.state?.document_id;
+    const pendingPatch = consumePendingReturnPatch(location.pathname);
+    const mergedState: Record<string, unknown> = {
+      ...(location.state &&
+      typeof location.state === 'object' &&
+      !Array.isArray(location.state)
+        ? (location.state as Record<string, unknown>)
+        : {}),
+      ...(pendingPatch ?? {}),
+    };
+    const id = mergedState.document_id;
     if (
-      location.state?.office_id === office &&
+      (!mergedState.office_id || mergedState.office_id === office) &&
       typeof id === 'string' &&
       id.length === 36
     ) {
       open(
         id,
         null,
-        location.state?.document_entry === 'review' ? 'review' : 'text',
+        mergedState.document_entry === 'review' ? 'review' : 'text',
       );
     }
   }, [location.key, office]);
@@ -418,6 +438,13 @@ function Workspace({
   function back() {
     if (busy || queueState.busy || queueState.dirty || createAttempt.current) return;
     setDetail(undefined);
+    if (!embedded) {
+      syncCurrentState({
+        office_id: office,
+        document_id: undefined,
+        document_entry: undefined,
+      });
+    }
     setView('list');
     setSideView('none');
     setError(undefined);

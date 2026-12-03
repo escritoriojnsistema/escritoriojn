@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { CrossLink } from '../operation/CrossLink';
 import type {
   ChecklistEntry,
   ChecklistInstance,
@@ -349,7 +349,17 @@ function EntryEditor({
               <p className="customer-note">
                 Quarentena permite registrar recebimento; validação exige
                 arquivo disponível e antivírus comprovado.{' '}
-                <Link to={paths.attachments}>Enviar anexo privado</Link>
+                <CrossLink
+                  to={paths.attachments}
+                  origin={{
+                    office_id: office,
+                    request_id: request,
+                    label: 'Voltar ao checklist',
+                  }}
+                  state={{ office_id: office, request_id: request }}
+                >
+                  Enviar anexo privado
+                </CrossLink>
               </p>
             </div>
           )}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
 import { requestArchivesApi, requestArchivesError } from './requestArchivesApi';
 import type {
   RequestDeletionEligibility,
@@ -188,7 +188,7 @@ export function RequestDeleteSection({
           </div>
           <p>{eligibility.block_message}</p>
           {isTeam&&canViewCharges&&(eligibility.block_reason==='CHARGE_OPEN'||eligibility.block_reason==='CHARGE_CANCELLED')&&
-            <Link className="team-text-button" to={paths.charges} state={{office_id:office,request_id:requestId}}>Abrir cobrança</Link>}
+            <CrossLink className="team-text-button" to={paths.charges} origin={{office_id:office,request_id:requestId,protocol}} state={{office_id:office,request_id:requestId}}>Abrir cobrança</CrossLink>}
           {isTeam&&eligibility.can_archive&&onArchived&&
             <ArchiveRequest office={office} requestId={requestId} version={eligibility.version} disabled={disabled}
               onPendingChange={onPendingChange} onArchived={onArchived}/>}

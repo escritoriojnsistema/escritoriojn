@@ -1,7 +1,7 @@
 import { PortalIdentityPanel } from '../portal-identity/PortalIdentityPanel';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { CrossLink } from '../operation/CrossLink';
 import type {
   Assignment,
   CustomerMergePreview,
@@ -804,8 +804,15 @@ export function RelationsPanel({
                     {auditAllowed ? (
                       <>
                         {' '}
-                        Consulte a <Link to="/auditoria">Auditoria</Link> para
-                        ampliar a consulta.
+                        Consulte a{' '}
+                        <CrossLink
+                          to="/auditoria"
+                          origin={{ office_id: office, customer_id: customerId, label: 'Voltar ao cliente' }}
+                          state={{ office_id: office }}
+                        >
+                          Auditoria
+                        </CrossLink>{' '}
+                        para ampliar a consulta.
                       </>
                     ) : (
                       ' Solicite a consulta completa à gestão autorizada.'

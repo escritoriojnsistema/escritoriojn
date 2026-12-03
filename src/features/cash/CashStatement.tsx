@@ -6,7 +6,6 @@ import {
   type FormEvent,
   type UIEvent,
 } from 'react';
-import { Link } from 'react-router-dom';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import type { CashConfiguration } from '../../../shared/cash';
 import { cashAmountToCents } from '../../../shared/cash';
@@ -16,6 +15,7 @@ import type {
   ManualReceiptMethod,
 } from '../../../shared/manualPaymentFlow';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
 import { useAuth } from '../auth/AuthProvider';
 import { noticesChanged } from '../notifications/api';
 import { cashApi, cashError, type CashError } from './api';
@@ -806,13 +806,18 @@ function CashStatementView({
                           </small>
                         )}
                         {e.request_id && (
-                          <Link
+                          <CrossLink
                             className="team-text-button"
                             to={paths.requests}
+                            origin={{
+                              office_id: office,
+                              session_id: sessionId,
+                              label: 'Voltar ao extrato do caixa',
+                            }}
                             state={{ office_id: office, request_id: e.request_id }}
                           >
                             Consultar {e.protocol}
-                          </Link>
+                          </CrossLink>
                         )}
                         <small>Referência: {e.id}</small>
                       </details>

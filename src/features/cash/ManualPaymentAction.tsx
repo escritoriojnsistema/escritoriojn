@@ -1,6 +1,5 @@
 import { validChargeDate } from '../../../shared/charges';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Banknote, CheckCircle2, RefreshCw, Settings, DoorOpen, X } from 'lucide-react';
 import type { CashConfiguration, CashDashboard } from '../../../shared/cash';
 import { cashAmountToCents, cashInteger } from '../../../shared/cash';
@@ -11,7 +10,6 @@ import {
   MANUAL_METHOD_TYPE_GUIDANCE,
   MANUAL_PAYMENT_OPEN_CASH_GUIDANCE,
   MANUAL_PAYMENT_SETUP_GUIDANCE,
-  type CashNavigationState,
   type ManualPaymentChargeContext,
   type ManualPaymentOrigin,
   type ManualPaymentReturnTarget,
@@ -26,6 +24,8 @@ import { ManualPaymentApprovalForm } from '../approvals/ManualPaymentApprovalFor
 import { loadOwnOpenCashSessions, cashApi, cashError, type CashError } from './api';
 import { loadAllCashConfigurationPages } from './cashConfigLoader';
 import { cashMoney } from './CashSessions';
+import { CrossLink } from '../operation/CrossLink';
+import { useCrossNavigation } from '../operation/navigationHistory';
 
 const ORIGIN_LABELS: Record<ManualPaymentOrigin, string> = {
   presencial: 'Presencial',
@@ -55,8 +55,10 @@ type Props = {
   charge?: ManualPaymentChargeContext | null;
   disabled?: boolean;
   defaultOpen?: boolean;
+  originFilters?: { scope?: string; status?: string; query?: string };
   returnLabel?: string;
   onPaymentRecorded?: (message: string) => void;
+  onNavigateToCashTab?: (tab: 'charges' | 'own' | 'configuration') => void;
 };
 
 export function ManualPaymentAction({
@@ -68,12 +70,13 @@ export function ManualPaymentAction({
   charge: providedCharge = null,
   disabled = false,
   defaultOpen = false,
+  originFilters,
   returnLabel = 'Voltar para o atendimento',
   onPaymentRecorded,
+  onNavigateToCashTab,
 }: Props) {
   const auth = useAuth();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const { location, navigateForward } = useCrossNavigation('team');
 
   const context = auth.contexts.find(
     (c) => c.office_id === office && c.role_code !== 'client',
@@ -81,6 +84,9 @@ export function ManualPaymentAction({
   const authority = evaluateManualPaymentAuthority(context, office);
 
   const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string>('');
@@ -241,18 +247,38 @@ export function ManualPaymentAction({
     label: returnLabel,
     office_id: office,
     request_id: requestId,
+    protocol,
+    open_manual_payment: true,
     charge: resolvedCharge ?? undefined,
   };
 
   function goToCashSetup(targetTab: 'configuration' | 'own') {
-    const navState: CashNavigationState = {
-      office_id: office,
-      tab: targetTab,
-      open_manual_payment: true,
-      preselected_charge: resolvedCharge ?? undefined,
-      return_to: returnTarget,
-    };
-    navigate(paths.cash, { state: navState });
+    if (onNavigateToCashTab) {
+      onNavigateToCashTab(targetTab);
+      return;
+    }
+    navigateForward(
+      paths.cash,
+      {
+        label: returnLabel,
+        office_id: office,
+        request_id: requestId,
+        protocol,
+        ...(originFilters?.scope ? { scope: originFilters.scope } : {}),
+        ...(originFilters?.status ? { status: originFilters.status } : {}),
+        ...(originFilters?.query ? { query: originFilters.query } : {}),
+        open_manual_payment: true,
+      },
+      {
+        office_id: office,
+        tab: targetTab,
+        request_id: requestId,
+        protocol,
+        open_manual_payment: true,
+        preselected_charge: resolvedCharge ?? undefined,
+        return_to: returnTarget,
+      },
+    );
   }
 
   async function handleDirectSubmit(event: FormEvent) {
@@ -451,13 +477,40 @@ export function ManualPaymentAction({
                 para informar o recebimento manual sem duplicar obrigações.
               </p>
               <div className="account-actions">
-                <Link
-                  className="primary-button"
-                  to={paths.charges}
-                  state={{ office_id: office, request_id: requestId }}
-                >
-                  Ir para Cobranças
-                </Link>
+                {onNavigateToCashTab ? (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => onNavigateToCashTab('charges')}
+                  >
+                    Ir para cobrança
+                  </button>
+                ) : (
+                  <CrossLink
+                    className="primary-button"
+                    to={paths.cash}
+                    origin={{
+                      label: returnLabel,
+                      office_id: office,
+                      request_id: requestId,
+                      protocol,
+                      ...(originFilters?.scope ? { scope: originFilters.scope } : {}),
+                      ...(originFilters?.status ? { status: originFilters.status } : {}),
+                      ...(originFilters?.query ? { query: originFilters.query } : {}),
+                      open_manual_payment: true,
+                    }}
+                    state={{
+                      office_id: office,
+                      tab: 'charges',
+                      request_id: requestId,
+                      protocol,
+                      open_manual_payment: true,
+                      return_to: returnTarget,
+                    }}
+                  >
+                    Ir para cobrança no Caixa
+                  </CrossLink>
+                )}
               </div>
             </div>
           )}

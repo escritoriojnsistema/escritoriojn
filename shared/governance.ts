@@ -116,5 +116,19 @@ Object.assign(auditFieldNames,{
  provider_code:'Provedor',
  terminal_id:'Referência da maquininha',
  environment:'Ambiente',
+ from_stage:'Etapa anterior',
+ to_stage:'Nova etapa',
+ delivery_channel:'Canal de entrega',
+ recipient_name:'Destinatário da entrega',
 });
+
+Object.assign(auditActionNames,{
+ 'requests.workflow_started':'Execução da solicitação iniciada',
+ 'requests.workflow_executed':'Execução concluída e enviada para revisão',
+ 'requests.workflow_reviewed':'Revisão aprovada e encaminhada ao pagamento',
+ 'requests.workflow_returned':'Solicitação devolvida da revisão para execução',
+ 'requests.workflow_payment_cleared':'Pagamento conferido no caixa e entrega liberada',
+ 'requests.workflow_delivered':'Entrega final da solicitação confirmada',
+});
+
 

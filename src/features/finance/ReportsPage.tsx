@@ -36,6 +36,7 @@ import {
 } from '../cash/cashListModel';
 import { OperationalFeedback } from '../operation/OperationalAccess';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
+import { CrossLink } from '../operation/CrossLink';
 import {
   financeApi,
   financeError,
@@ -598,10 +599,24 @@ function ReportsWorkspace({
             {settingsMode ? 'Voltar aos relatórios' : 'Configurar fuso'}
           </button>
         )}
-        <Link to={paths.cash}>Caixas e fechamentos</Link>
+        <CrossLink
+          to={paths.cash}
+          origin={{ office_id: office, label: 'Voltar aos relatórios financeiros' }}
+          state={{ office_id: office }}
+        >
+          Caixas e fechamentos
+        </CrossLink>
         {['expenses.read', 'cash.transfer'].some(p =>
           context.permissions.includes(p),
-        ) && <Link to={paths.expenses}>Despesas e movimentações</Link>}
+        ) && (
+          <CrossLink
+            to={paths.expenses}
+            origin={{ office_id: office, label: 'Voltar aos relatórios financeiros' }}
+            state={{ office_id: office }}
+          >
+            Despesas e movimentações
+          </CrossLink>
+        )}
       </>
     ) : undefined;
 

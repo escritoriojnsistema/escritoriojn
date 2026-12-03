@@ -5,7 +5,7 @@ import {
   useState,
   type UIEvent,
 } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   Banknote,
@@ -40,7 +40,14 @@ import type { AccessContext } from '../../../shared/access';
 import { paths } from '../../app/routes';
 import { useAuth } from '../auth/AuthProvider';
 import { OperationHeading, OperationLayout } from '../operation/OperationLayout';
+import { CrossLink } from '../operation/CrossLink';
 import { OperationalFeedback } from '../operation/OperationalAccess';
+import {
+  consumePendingReturnPatch,
+  navigateToReturnTarget,
+  resolveEffectiveReturnTarget,
+  useCrossNavigation,
+} from '../operation/navigationHistory';
 import { cashApi, cashError, CashError, loadOwnOpenCashSessions } from './api';
 import { loadAllCashConfigurationPages } from './cashConfigLoader';
 import {
@@ -128,8 +135,8 @@ function CashWorkspace({
   contexts: AccessContext[];
   onOffice: (id: string) => void;
 }) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const auth = useAuth();
+  const { syncCurrentState, location, navigate } = useCrossNavigation('team');
   const office = context.office_id;
   const routeState = location.state as CashNavigationState | null;
   const navState =
@@ -155,7 +162,10 @@ function CashWorkspace({
   const closureAction = (mode: ClosureMode) =>
     setClosureIntent(v => ({ mode, nonce: (v?.nonce ?? 0) + 1 }));
 
-  const [statement, setStatement] = useState<string>();
+  const [statement, setStatement] = useState<string | undefined>(() => {
+    const raw = (navState as Record<string, unknown> | null)?.session_id;
+    return typeof raw === 'string' && raw.length === 36 ? raw : undefined;
+  });
   const [statementBusy, setStatementBusy] = useState(false);
   const [autoOpenRecord, setAutoOpenRecord] = useState(false);
   const [filterDraft, setFilterDraft] = useState<CashFilters>({
@@ -206,14 +216,50 @@ function CashWorkspace({
   const [revision, setRevision] = useState(0);
   const [financialRevision, setFinancialRevision] = useState(0);
 
+  const effectiveReturnTarget = resolveEffectiveReturnTarget(
+    location.key,
+    location.state,
+    'team',
+    auth.contexts,
+    location.pathname,
+  );
   const returnTo =
     paymentContext?.return_to?.office_id === office
       ? paymentContext.return_to
-      : undefined;
+      : effectiveReturnTarget &&
+          (!effectiveReturnTarget.target.office_id ||
+            effectiveReturnTarget.target.office_id === office)
+        ? {
+            pathname: effectiveReturnTarget.target.pathname,
+            label: effectiveReturnTarget.target.label,
+            office_id: effectiveReturnTarget.target.office_id ?? office,
+            request_id: effectiveReturnTarget.target.request_id,
+            protocol: effectiveReturnTarget.target.protocol,
+          }
+        : undefined;
   const preselectedCharge = paymentContext?.preselected_charge;
+  const initialChargeRequestId =
+    typeof (navState as Record<string, unknown> | null)?.request_id === 'string'
+      ? ((navState as Record<string, unknown>).request_id as string)
+      : returnTo?.request_id;
 
   useEffect(() => {
-    if (navState?.tab) setTab(resolveInitialTab(navState.tab));
+    const pendingPatch = consumePendingReturnPatch(location.pathname);
+    const merged: Record<string, unknown> = {
+      ...(navState && typeof navState === 'object' ? (navState as Record<string, unknown>) : {}),
+      ...(pendingPatch ?? {}),
+    };
+    if (typeof merged.tab === 'string') {
+      setTab(resolveInitialTab(merged.tab as Tab));
+    }
+    if (typeof merged.session_id === 'string' && merged.session_id.length === 36) {
+      setStatement(merged.session_id);
+    } else if (pendingPatch && !merged.session_id) {
+      setStatement(undefined);
+    }
+    if (pendingPatch || merged.restored_from_return === true) {
+      setFinancialRevision(x => x + 1);
+    }
     setPaymentMethod(paymentContext?.payment_method);
     setCashSetup(paymentContext?.configuration_editor);
     setPaymentSessionId('');
@@ -222,13 +268,20 @@ function CashWorkspace({
     }
   }, [
     location.key,
+    location.pathname,
     office,
-    navState?.office_id,
-    navState?.tab,
-    navState?.configuration_unit_id,
+    navState,
     paymentContext,
     resolveInitialTab,
   ]);
+
+  useEffect(() => {
+    syncCurrentState({
+      office_id: office,
+      tab,
+      session_id: statement,
+    });
+  }, [office, tab, statement, syncCurrentState]);
   const [accumulated, setAccumulated] = useState<AccumulatedCashDashboard>();
   const [configuration, setConfiguration] = useState<CashConfiguration>();
   const [openingOptions, setOpeningOptions] = useState<CashConfiguration>();
@@ -699,6 +752,7 @@ function CashWorkspace({
     if (next === 'own' || next === 'all') {
       setScope(next);
     }
+    syncCurrentState({ office_id: office, tab: next });
   }
 
   function openManualPaymentInCash() {
@@ -709,11 +763,25 @@ function CashWorkspace({
   }
 
   function goBackToOrigin() {
+    const resolved = resolveEffectiveReturnTarget(
+      location.key,
+      location.state,
+      'team',
+      auth.contexts,
+      location.pathname,
+    );
+    if (resolved) {
+      navigateToReturnTarget(navigate, location.pathname, resolved);
+      return;
+    }
     if (!returnTo) return;
     navigate(returnTo.pathname, {
+      replace: true,
       state: {
+        restored_from_return: true,
         office_id: returnTo.office_id,
         request_id: returnTo.request_id,
+        protocol: returnTo.protocol,
         open_manual_payment: true,
       },
     });
@@ -753,15 +821,22 @@ function CashWorkspace({
       contextActions={
         <>
           {canQuick && (
-            <Link
+            <CrossLink
               to={paths.quick}
+              origin={{
+                office_id: office,
+                tab,
+                ...(statement ? { session_id: statement } : {}),
+                label: 'Voltar ao caixa',
+              }}
+              state={{ office_id: office }}
               aria-disabled={controlsBusy || undefined}
               onClick={event => {
                 if (controlsBusy) event.preventDefault();
               }}
             >
               Atendimento rápido
-            </Link>
+            </CrossLink>
           )}
           {statement && closureTools?.sessionId === statement && (
             <>
@@ -942,15 +1017,23 @@ function CashWorkspace({
                 >
                   <div className="cash-banner-copy">
                     <strong>
-                      Fluxo guiado para pagamento manual
-                      {preselectedCharge ? ` · ${preselectedCharge.protocol}` : ''}
+                      {paymentContext?.open_manual_payment
+                        ? 'Fluxo guiado para pagamento manual'
+                        : 'Retorno ao contexto anterior'}
+                      {preselectedCharge
+                        ? ` · ${preselectedCharge.protocol}`
+                        : returnTo.protocol
+                          ? ` · ${returnTo.protocol}`
+                          : ''}
                     </strong>
                     <p className="customer-note">
-                      {readiness.ready_to_record
-                        ? 'Configuração concluída e caixa aberto. Você já pode voltar para informar o pagamento ou registrar agora no Caixa.'
-                        : readiness.setup_complete
-                          ? 'Configuração financeira concluída. Abra seu Caixa individual abaixo e depois volte para concluir o pagamento.'
-                          : MANUAL_PAYMENT_SETUP_GUIDANCE}
+                      {!paymentContext?.open_manual_payment
+                        ? 'Você veio de outra tela do sistema. Ao concluir aqui, use o botão ao lado ou Voltar para retornar exatamente ao ponto onde estava.'
+                        : readiness.ready_to_record
+                          ? 'Configuração concluída e caixa aberto. Você já pode voltar para informar o pagamento ou registrar agora no Caixa.'
+                          : readiness.setup_complete
+                            ? 'Configuração financeira concluída. Abra seu Caixa individual abaixo e depois volte para concluir o pagamento.'
+                            : MANUAL_PAYMENT_SETUP_GUIDANCE}
                     </p>
                   </div>
                   <div className="cash-banner-actions">
@@ -1005,7 +1088,12 @@ function CashWorkspace({
                 />
               ) : ['charges', 'expenses', 'reports'].includes(tab) ? (
                 tab === 'charges' && canCharges ? (
-                  <ChargesPage embedded office={office} />
+                  <ChargesPage
+                    embedded
+                    office={office}
+                    initialRequestId={initialChargeRequestId}
+                    onNavigateToCashTab={nextTab => changeTab(nextTab)}
+                  />
                 ) : tab === 'expenses' && canExpenses ? (
                   <ExpensesPage embedded office={office} />
                 ) : tab === 'reports' && canReports ? (

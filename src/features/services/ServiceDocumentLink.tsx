@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { CrossLink } from '../operation/CrossLink';
 import type {
   DocumentPublicOffer,
   TemplateFolder,
@@ -250,9 +250,13 @@ export function ServiceDocumentLink({
           <p className="customer-note">
             O cliente vê modelo, pasta, código, categoria e preço antes de
             solicitar.{' '}
-            <Link to={`${paths.documents}?aba=models`}>
+            <CrossLink
+              to={`${paths.documents}?aba=models`}
+              origin={{ office_id: office, label: 'Voltar aos serviços' }}
+              state={{ office_id: office }}
+            >
               Ajustar oferta em Documentos
-            </Link>
+            </CrossLink>
           </p>
         </>
       ) : canLink ? (

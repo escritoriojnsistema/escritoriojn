@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { CrossLink } from '../operation/CrossLink';
 import type { TemplateDetail } from '../../../shared/templates';
 import type {
   ModelCommercialState,
@@ -565,7 +565,9 @@ export function ModelManagement({
             )}
             <p className="document-hint">
               O preço vigente será usado nas novas solicitações.{' '}
-              <Link to={paths.services}>Cadastrar serviço ou alterar valor</Link>
+              <CrossLink to={paths.services} state={{ office_id: office }}>
+                Cadastrar serviço ou alterar valor
+              </CrossLink>
             </p>
             <label className="team-field">
               Nível de execução

@@ -25,7 +25,7 @@ import {
   BriefcaseBusiness,
   LandPlot,
 } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { paths, normalizePathname } from '../../app/routes';
 import type { AccessContext } from '../../../shared/access';
 import { NotificationBell } from '../notifications/NotificationBell';
@@ -39,6 +39,15 @@ import {
   operationSectionNavigation,
 } from './navigation';
 import { OperationBack, splitOperationReturn } from './OperationBack';
+import { CrossLink } from './CrossLink';
+import {
+  clearCrossNavigationTrail,
+  extractOriginFromLocationState,
+  navigateToReturnTarget,
+  rememberReturnStackForKey,
+  resolveEffectiveReturnTarget,
+} from './navigationHistory';
+import { extractReturnStack } from '../../../shared/navigationReturn';
 import './operation.css';
 import { useInstallPrompt } from '../pwa/useInstallPrompt';
 import { InfoTrigger } from '../privacy/InfoTrigger';
@@ -96,16 +105,41 @@ export function OperationLayout({
   const contextual = splitOperationReturn(contextActions);
   const home = items[0].path;
   const account = client ? paths.clientAccount : paths.account;
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { pathname } = location;
+  const portal = client ? 'client' : 'team';
   const normalizedPath = normalizePathname(pathname);
   const isHome = normalizedPath === home;
   const sectionKey = operationSectionKey(pathname);
   const sectionItems = operationSectionNavigation(auth.contexts, client, pathname);
+  const returnTarget = resolveEffectiveReturnTarget(
+    location.key,
+    location.state,
+    portal,
+    auth.contexts,
+    pathname,
+  );
+  const preservedReturnStack =
+    extractReturnStack(location.state, portal).length > 0
+      ? extractReturnStack(location.state, portal)
+      : returnTarget
+        ? [...returnTarget.remaining_stack, returnTarget.target]
+        : [];
+  const currentOriginMeta = extractOriginFromLocationState(
+    location.state,
+    office,
+    location.search,
+  );
   const drawer = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    rememberReturnStackForKey(location.key, location.state, portal);
+  }, [location.key, location.state, portal]);
 
   function closeMenu() {
     drawer.current?.close();
@@ -156,6 +190,7 @@ export function OperationLayout({
             <Link
               key={item.key}
               to={item.path}
+              state={null}
               aria-current={
                 sectionKey === item.key || normalizedPath === item.path ? 'page' : undefined
               }
@@ -165,6 +200,7 @@ export function OperationLayout({
                   event.preventDefault();
                   return;
                 }
+                clearCrossNavigationTrail();
                 closeMenu();
               }}
             >
@@ -234,14 +270,16 @@ export function OperationLayout({
           </span>
           <div className="operation-header-actions">
             <NotificationBell client={client} />
-            <Link
+            <CrossLink
               to={account}
+              portal={portal}
+              origin={currentOriginMeta}
               className="operation-icon-button operation-account-button"
               aria-label="Abrir conta"
               title="Conta"
             >
               <CircleUserRound size={20} aria-hidden="true" />
-            </Link>
+            </CrossLink>
             <button
               ref={menuButton}
               className="operation-icon-button operation-menu-trigger"
@@ -264,6 +302,10 @@ export function OperationLayout({
                 client={client}
                 busy={busy}
                 contextual={contextual.back}
+                returnTarget={returnTarget}
+                onReturnClick={target =>
+                  navigateToReturnTarget(navigate, pathname, target)
+                }
               />
               <nav
                 className="operation-section-navigation"
@@ -277,12 +319,40 @@ export function OperationLayout({
               >
                 {sectionItems.map(item => {
                   const Icon = icons[item.key];
+                  const isCurrentSection = normalizedPath === item.path;
+                  if (isCurrentSection) {
+                    const nextSectionState: Record<string, unknown> = {};
+                    if (office) nextSectionState.office_id = office;
+                    if (preservedReturnStack.length > 0) {
+                      nextSectionState.return_stack = preservedReturnStack;
+                    }
+                    return (
+                      <Link
+                        key={item.key}
+                        to={item.path}
+                        state={
+                          Object.keys(nextSectionState).length > 0
+                            ? nextSectionState
+                            : undefined
+                        }
+                        aria-current="page"
+                        aria-disabled={busy || undefined}
+                        onClick={event => {
+                          if (busy) event.preventDefault();
+                        }}
+                      >
+                        <Icon size={16} aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  }
                   return (
-                    <Link
+                    <CrossLink
                       key={item.key}
                       to={item.path}
+                      portal={portal}
+                      origin={currentOriginMeta}
                       state={office ? { office_id: office } : undefined}
-                      aria-current={normalizedPath === item.path ? 'page' : undefined}
                       aria-disabled={busy || undefined}
                       onClick={event => {
                         if (busy) event.preventDefault();
@@ -290,7 +360,7 @@ export function OperationLayout({
                     >
                       <Icon size={16} aria-hidden="true" />
                       <span>{item.label}</span>
-                    </Link>
+                    </CrossLink>
                   );
                 })}
               </nav>
@@ -302,6 +372,10 @@ export function OperationLayout({
               client={client}
               busy={busy}
               contextual={contextual.back}
+              returnTarget={returnTarget}
+              onReturnClick={target =>
+                navigateToReturnTarget(navigate, pathname, target)
+              }
             />
           )}
           {error && !open && (

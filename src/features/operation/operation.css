@@ -1313,8 +1313,35 @@
 .operation-back-control:hover:not(:disabled) { color: var(--jn-navy, #103248); text-decoration: underline; text-underline-offset: 3px; }
 .operation-back-control:hover:not(:disabled) svg { transform: translateX(-2px); }
 .operation-back-control[aria-disabled=true], .operation-back-control:disabled { opacity: .6; cursor: default; text-decoration: none; }
-.operation-main:has([data-operation-local-return]) > .operation-back,
-.operation-main:has([data-operation-local-return]) > .operation-top-strip .operation-back { display: none; }
+.operation-main:has([data-operation-local-return]) > .operation-back:not([data-return-origin="true"]),
+.operation-main:has([data-operation-local-return]) > .operation-top-strip .operation-back:not([data-return-origin="true"]) { display: none; }
+
+.operation-back[data-return-origin="true"] {
+  margin: 0 0 10px;
+}
+
+.operation-back-control.is-return-origin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--jn-navy, #103248);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.operation-back-control.is-return-origin:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+  text-decoration: none;
+}
 
 .operation-top-strip {
   display: flex;
@@ -1337,6 +1364,12 @@
   font-weight: 700;
 }
 
+.operation-top-strip .operation-back-control.is-return-origin {
+  min-height: 38px;
+  padding: 6px 14px 6px 10px;
+  color: var(--jn-navy, #103248);
+}
+
 .operation-top-strip .operation-back-control:hover:not(:disabled) {
   color: #0f172a;
 }
@@ -1344,22 +1377,28 @@
 .operation-main .settings-tabs { flex-wrap: wrap; }
 
 @media (max-width: 900px), (hover: none) and (pointer: coarse) and (max-width: 1200px) {
+  .operation-back-control.is-return-origin {
+    min-height: 44px;
+    width: auto;
+    max-width: 100%;
+    font-size: 14px;
+  }
   .operation-main:has(> .operation-account) { position: relative; }
-  .operation-main:has(> .operation-account) > .operation-back { position: absolute; top: 12px; right: 16px; max-width: 140px; margin: 0; }
+  .operation-main:has(> .operation-account) > .operation-back:not([data-return-origin="true"]) { position: absolute; top: 12px; right: 16px; max-width: 140px; margin: 0; }
   .operation-main:has(> .operation-account) > .operation-heading .eyebrow,
   .operation-main:has(> .operation-account) > .operation-heading h1 { padding-right: 140px; }
 }
 
 @media (max-width: 900px), (hover: none) and (pointer: coarse) and (max-width: 1200px) {
   .operation-main:has(> .documents-main) { position: relative; }
-  .operation-main:has(> .documents-main) > .operation-back { position: absolute; top: 8px; right: 16px; max-width: 140px; margin: 0; }
+  .operation-main:has(> .documents-main) > .operation-back:not([data-return-origin="true"]) { position: absolute; top: 8px; right: 16px; max-width: 140px; margin: 0; }
   .operation-main > .documents-main > .operation-heading .eyebrow,
   .operation-main > .documents-main > .operation-heading h1 { padding-right: 140px; }
 }
 
 @media (min-width: 1201px) {
   .operation-main:has(> .team-main > .team-header) { position: relative; }
-  .operation-main:has(> .team-main > .team-header) > .operation-back { position: absolute; top: 12px; right: clamp(20px, 3vw, 44px); max-width: 140px; margin: 0; }
+  .operation-main:has(> .team-main > .team-header) > .operation-back:not([data-return-origin="true"]) { position: absolute; top: 12px; right: clamp(20px, 3vw, 44px); max-width: 140px; margin: 0; }
   .operation-main > .team-main > .team-header > div { padding-right: 140px; }
 }
 

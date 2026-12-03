@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type UIEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { Bell, RefreshCw } from 'lucide-react';
 import type { AccessContext } from '../../../shared/access';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
 import { OperationalAccess } from '../operation/OperationalAccess';
 import { OperationHeading } from '../operation/OperationLayout';
 import { cashApi, cashError, CashError } from '../cash/api';
@@ -74,14 +75,19 @@ function ClientPayments({ contexts }: { contexts: AccessContext[] }) {
               </select>
             </label>
           )}
-          <Link
+          <CrossLink
             className="payments-notices-link"
             to={paths.clientNotifications}
+            portal="client"
+            origin={{
+              office_id: context.office_id,
+              label: 'Voltar aos pagamentos',
+            }}
             state={{ office_id: context.office_id }}
           >
             <Bell size={16} aria-hidden="true" />
             <span>Consultar notificações financeiras</span>
-          </Link>
+          </CrossLink>
         </div>
       </div>
 

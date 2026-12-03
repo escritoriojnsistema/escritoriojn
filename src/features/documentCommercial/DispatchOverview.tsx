@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import type { DocumentDispatchPage } from '../../../shared/modelCommercial';
 import { modelApi } from './modelApi';
 import { paths } from '../../app/routes';
+import { CrossLink } from '../operation/CrossLink';
 import {
   formatEntityTotal,
   mergeRequestPages,
@@ -256,14 +256,15 @@ export function DispatchOverview({
                         <span className="requests-protocol-code">{r.protocol}</span>
                       </div>
                     </div>
-                    <Link
+                    <CrossLink
                       className="team-text-button"
                       to={paths.requests}
+                      origin={{ office_id: office, label: 'Voltar à fila' }}
                       state={{ office_id: office, request_id: r.id }}
                       onClick={() => onSelectRequest?.()}
                     >
                       Abrir atendimento
-                    </Link>
+                    </CrossLink>
                   </li>
                 ))}
               </ul>

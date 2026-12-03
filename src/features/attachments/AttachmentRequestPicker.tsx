@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type UIEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { CrossLink } from '../operation/CrossLink';
 import { Search } from 'lucide-react';
 import type { AttachmentRequestOption } from '../../../shared/attachments';
 import { paths } from '../../app/routes';
@@ -202,9 +202,12 @@ export function AttachmentRequestPicker({
         <p className="customer-note">
           Nenhuma solicitação disponível para anexar. Abra um atendimento no fluxo
           de solicitações.{' '}
-          <Link to={client ? paths.clientRequests : paths.requests}>
+          <CrossLink
+            to={client ? paths.clientRequests : paths.requests}
+            state={{ office_id: office }}
+          >
             {client ? 'Ir para minhas solicitações' : 'Ir para solicitações'}
-          </Link>
+          </CrossLink>
         </p>
       )}
       {data && (
